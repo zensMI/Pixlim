@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v5';
+const CACHE_NAME = 'pixlim-v6';
 const ASSETS = [
   './',
   './index.html',

@@ -34,6 +34,7 @@ const els = {
   panelQuality: document.getElementById('panel-quality'),
   targetSize: document.getElementById('target-size'),
   targetUnit: document.getElementById('target-unit'),
+  targetPriority: document.getElementById('target-priority'),
   presetKbBtns: document.querySelectorAll('[data-preset-kb]'),
   maxWidth: document.getElementById('max-width'),
   maxHeight: document.getElementById('max-height'),
@@ -118,6 +119,7 @@ function readOptions(item) {
       mode: 'target',
       options: {
         targetBytes: toBytes(val, unit),
+        minQuality: Number(els.targetPriority.value),
         requestedFormat,
         originalType: item.mimeType,
         maxW: DEFAULT_MAX_DIMENSION,
@@ -550,7 +552,7 @@ els.outputFormat.addEventListener('change', () => {
   scheduleAutoRecompress();
 });
 
-for (const input of [els.rotation, els.cropRatio, els.imageEffect]) {
+for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPriority]) {
   input.addEventListener('change', scheduleAutoRecompress);
 }
 els.watermark.addEventListener('input', scheduleAutoRecompress);

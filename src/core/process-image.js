@@ -8,9 +8,6 @@ export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
 );
 
 export async function processImage(bitmap, mode, options) {
-  if (mode === 'target' && (!Number.isFinite(options.targetBytes) || options.targetBytes < 1)) {
-    throw new Error('Informe um tamanho alvo maior que zero.');
-  }
   const source = options.rotation || options.steps?.length ? await editSource(bitmap, options) : bitmap;
   const originalCodec = options.requestedFormat === 'original'
     ? LOCAL_RASTER_FORMATS.find(({ mimeType }) => mimeType === options.originalType)
@@ -56,6 +53,9 @@ async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH }) {
 }
 
 async function encodeAdditionalFormat(bitmap, mode, options, codec) {
+  if (mode === 'target' && (!Number.isFinite(options.targetBytes) || options.targetBytes < 1)) {
+    throw new Error('Informe um tamanho alvo maior que zero.');
+  }
   const { encodeWithCodec, decodeWithCodec } = await import('../codecs/index.js');
   const maxDimension = codec.id === 'cur' ? 256 : DEFAULT_MAX_DIMENSION;
   const { codecOptions } = options;

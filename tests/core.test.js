@@ -145,6 +145,16 @@ describe('compressor binary search', () => {
       assert.equal(res.width, 1920);
       assert.equal(res.height, 1440);
       assert.ok(res.attempts <= 7);
+
+      const panorama = { width: 2000, height: 32 };
+      const png = await compressToTarget(panorama, {
+        targetBytes: 600,
+        format: 'image/png'
+      });
+      assert.ok(png.blob.size <= 600);
+      assert.ok(png.width < panorama.width);
+      assert.ok(png.height <= panorama.height);
+      assert.equal(png.quality, 1);
     } finally {
       globalThis.OffscreenCanvas = originalOffscreen;
     }

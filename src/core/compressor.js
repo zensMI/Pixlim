@@ -92,88 +92,57 @@ export async function compressToTarget(
     format = 'image/webp',
     maxW = DEFAULT_MAX_DIMENSION,
     maxH = DEFAULT_MAX_DIMENSION,
-    backgroundColor = '#ffffff'
+    backgroundColor = '#ffffff',
+    minQuality = 0.25
   }
 ) {
-  let currentW = Math.min(bitmap.width, maxW || DEFAULT_MAX_DIMENSION);
-  let currentH = Math.min(bitmap.height, maxH || DEFAULT_MAX_DIMENSION);
-  let totalAttempts = 0;
-  let resizedDown = false;
-
-  // PNG is lossless and ignores quality parameter: resize down until it fits
-  if (format === 'image/png') {
-    for (let step = 0; step < 8; step++) {
-      totalAttempts++;
-      const res = await compressImage(bitmap, {
-        maxW: currentW,
-        maxH: currentH,
-        format,
-        quality: 1,
-        backgroundColor
-      });
-      if (res.blob.size <= targetBytes || currentW <= 64 || currentH <= 64) {
-        return { ...res, attempts: totalAttempts, resizedDown };
-      }
-      resizedDown = true;
-      currentW = Math.max(64, Math.round(currentW * 0.8));
-      currentH = Math.max(64, Math.round(currentH * 0.8));
-    }
+  if (!Number.isFinite(targetBytes) || targetBytes < 1) {
+    throw new Error('Informe um tamanho alvo maior que zero.');
   }
 
-  // Lossy formats (WebP, JPEG, AVIF): binary search quality, then step-down dimensions if needed
-  for (let dimStep = 0; dimStep < 6; dimStep++) {
-    let low = 0.25;
-    let high = 0.95;
-    let best = null;
+  const initial = calcSize(bitmap.width, bitmap.height, maxW, maxH);
+  let { w, h } = initial;
+  let attempts = 0;
+  const lossless = format === 'image/png';
 
-    for (let attempt = 0; attempt < 7; attempt++) {
-      totalAttempts++;
-      const q = (low + high) / 2;
-      const res = await compressImage(bitmap, {
-        maxW: currentW,
-        maxH: currentH,
-        format,
-        quality: q,
-        backgroundColor
-      });
+  while (true) {
+    const canvas = renderImage(bitmap, w, h, format === 'image/jpeg' ? backgroundColor : null);
+    const encode = async (quality) => {
+      attempts++;
+      const blob = await canvasToBlob(canvas, format, quality);
+      return { blob, width: w, height: h, quality };
+    };
+    const finish = (result) => ({
+      ...result, attempts, resizedDown: w !== initial.w || h !== initial.h
+    });
 
-      if (res.blob.size <= targetBytes) {
-        best = res;
-        low = q; // Fits! Try higher quality
-      } else {
-        high = q; // Too large, lower quality
+    const maximum = await encode(lossless ? 1 : 0.95);
+    if (maximum.blob.size <= targetBytes) return finish(maximum);
+
+    const minimum = lossless ? maximum : await encode(minQuality);
+    if (minimum.blob.size <= targetBytes) {
+      let best = minimum;
+      let low = minQuality;
+      let high = 0.95;
+      for (let step = 0; step < 5 && high - low > 0.02; step++) {
+        const quality = (high + low) / 2;
+        const candidate = await encode(quality);
+        if (candidate.blob.size <= targetBytes) {
+          best = candidate;
+          low = quality;
+        } else {
+          high = quality;
+        }
       }
-
-      if (high - low < 0.02) break;
+      return finish(best);
     }
 
-    if (best) {
-      return { ...best, attempts: totalAttempts, resizedDown };
-    }
-
-    // Even at low quality it didn't fit: reduce dimensions by 15% and retry
-    if (currentW <= 64 || currentH <= 64) {
-      const fallback = await compressImage(bitmap, {
-        maxW: currentW,
-        maxH: currentH,
-        format,
-        quality: 0.25,
-        backgroundColor
-      });
-      return { ...fallback, attempts: totalAttempts, resizedDown };
-    }
-
-    resizedDown = true;
-    currentW = Math.max(64, Math.round(currentW * 0.85));
-    currentH = Math.max(64, Math.round(currentH * 0.85));
+    if (w === 1 && h === 1) return finish(minimum);
+    const scale = Math.min(0.9, Math.sqrt(targetBytes / minimum.blob.size));
+    ({ w, h } = calcSize(
+      bitmap.width, bitmap.height,
+      Math.max(1, Math.floor(w * scale)),
+      Math.max(1, Math.floor(h * scale))
+    ));
   }
-
-  const finalRes = await compressImage(bitmap, {
-    maxW: currentW,
-    maxH: currentH,
-    format,
-    quality: 0.25,
-    backgroundColor
-  });
-  return { ...finalRes, attempts: totalAttempts, resizedDown };
 }

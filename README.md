@@ -7,7 +7,7 @@ Conversor e compressor de imagens **100% local, gratuito e sem backend**. Tudo r
 ## Recursos
 
 - **3 modos de compressão**:
-  - **Tamanho alvo**: busca binária automática de qualidade (e redução de dimensão se necessário) para atingir o limite em KB/MB (ex: 300 KB).
+  - **Tamanho alvo**: busca binária automática de qualidade (e redução de dimensão se necessário) para atingir o limite em KB/MB (ex: 300 KB). A prioridade do modo define a qualidade mínima antes de reduzir as dimensões.
   - **Por dimensão**: largura/altura máxima ou escala em % (50%, 25%), mantendo proporção e sem nunca ampliar.
   - **Por qualidade**: slider 0–100% com feedback em tempo real.
 - **Presets rápidos**: WhatsApp (200 KB), Site / Blog (300 KB), E-commerce (800 KB), Impressão (2 MB).
