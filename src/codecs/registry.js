@@ -462,6 +462,7 @@ export class CodecRegistry {
 export const codecRegistry = new CodecRegistry();
 if (typeof location !== 'undefined' && ['http:', 'https:'].includes(location.protocol)) {
   codecRegistry.configure('mozjpeg', { loader: async () => (await import('./wasm-codecs.js')).mozjpeg });
+  codecRegistry.configure('libheif', { loader: () => import('./heif.js') });
   codecRegistry.configure('jxl', { loader: async () => (await import('./wasm-codecs.js')).jxl });
 }
 

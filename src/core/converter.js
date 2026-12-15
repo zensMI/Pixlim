@@ -65,7 +65,7 @@ export function resolveOutputFormat(requestedFormat, originalType, avifSupported
   let target = requestedFormat === 'original' ? originalType : requestedFormat;
 
   // GIF/BMP cannot be encoded by Canvas; convert to WebP when 'original' is selected
-  if (target === 'image/gif' || target === 'image/bmp' || !target) {
+  if (target === 'image/gif' || target === 'image/bmp' || target === 'image/heic' || !target) {
     target = 'image/webp';
   }
 
@@ -92,6 +92,7 @@ export function formatLabel(mimeType) {
     'image/webp': 'WebP',
     'image/avif': 'AVIF',
     'image/gif': 'GIF',
+    'image/heic': 'HEIC / HEIF',
     'image/bmp': 'BMP',
     'video/mp4': 'MP4',
     'video/webm': 'WebM (vídeo)'

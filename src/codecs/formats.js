@@ -24,7 +24,7 @@ export const EXTENDED_CODEC_FORMATS = [
   { id: 'pdf', mimeType: 'application/pdf', ext: 'pdf', label: 'PDF (Documento)' }
 ];
 
-const LOCAL_RASTER_IDS = ['jxl', 'qoi', 'tga', 'tiff', 'ico', 'cur', 'ppm', 'pgm', 'pbm'];
+const LOCAL_RASTER_IDS = ['jxl', 'libheif', 'qoi', 'tga', 'tiff', 'ico', 'cur', 'ppm', 'pgm', 'pbm'];
 export const LOCAL_RASTER_FORMATS = EXTENDED_CODEC_FORMATS.filter(({ id }) => LOCAL_RASTER_IDS.includes(id));
 
 export const ANIMATION_OUTPUTS = new Set(['gif', 'apng', 'webp-animation', 'animation-frames']);

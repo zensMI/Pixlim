@@ -54,10 +54,11 @@ describe('decoder validation', () => {
     assert.match(gif.warning, /1º frame/);
   });
 
-  it('rejects HEIC and oversized files', () => {
+  it('accepts HEIC and rejects oversized files', () => {
     const heic = validateImageFile({ name: 'iphone.heic', type: 'image/heic', size: 1024 });
-    assert.equal(heic.valid, false);
-    assert.match(heic.error, /HEIC/);
+    assert.equal(heic.valid, true);
+    assert.equal(heic.mimeType, 'image/heic');
+    assert.equal(validateImageFile({ name: 'iphone.heif', type: '', size: 1024 }).mimeType, 'image/heic');
 
     const huge = validateImageFile({ name: 'huge.png', type: 'image/png', size: 60 * 1024 * 1024 });
     assert.equal(huge.valid, false);

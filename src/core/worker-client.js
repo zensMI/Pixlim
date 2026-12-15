@@ -47,12 +47,13 @@ function getWorker() {
 export async function runCompressionJob(bitmap, mode, options) {
   if (canUseWorker()) {
     const id = ++jobCounter;
-    return new Promise((resolve, reject) => {
-      const worker = getWorker();
+    try {
       const transfer = bitmap ? [bitmap] : (options.capturedFrames?.frames.map(({ data }) => data.buffer) ?? []);
-      worker.postMessage({ id, bitmap, mode, options }, transfer);
-      pendingJobs.set(id, { resolve, reject });
-    });
+      return await postJob({ id, bitmap, mode, options }, transfer);
+    } catch (error) {
+      bitmap?.close();
+      throw error;
+    }
   }
 
   // Main-thread fallback for environments without OffscreenCanvas
@@ -63,6 +64,20 @@ export async function runCompressionJob(bitmap, mode, options) {
       bitmap.close();
     }
   }
+}
+
+export async function runDecodeJob(file) {
+  if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'decode', file }, []);
+  const { decodeImage } = await import('./decoder.js');
+  return decodeImage(file);
+}
+
+function postJob(payload, transfer) {
+  return new Promise((resolve, reject) => {
+    const worker = getWorker();
+    worker.postMessage(payload, transfer);
+    pendingJobs.set(payload.id, { resolve, reject });
+  });
 }
 
 /**

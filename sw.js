@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v10';
+const CACHE_NAME = 'pixlim-v11';
 const ASSETS = [
   './',
   './index.html',
@@ -40,6 +40,7 @@ const ASSETS = [
   './src/codecs/base64.js',
   './src/codecs/bmp.js',
   './src/codecs/formats.js',
+  './src/codecs/heif.js',
   './src/codecs/ico.js',
   './src/codecs/index.js',
   './src/codecs/pdf.js',

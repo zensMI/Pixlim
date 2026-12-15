@@ -4,6 +4,17 @@ self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'decode') {
+      const { decodeImage } = await import('../core/decoder.js');
+      const result = await decodeImage(event.data.file);
+      try {
+        self.postMessage({ id, ok: true, ...result }, [result.bitmap]);
+      } catch (error) {
+        result.bitmap.close();
+        throw error;
+      }
+      return;
+    }
     const result = await processImage(bitmap, mode, options);
     self.postMessage({ id, ok: true, ...result });
   } catch (err) {

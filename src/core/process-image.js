@@ -14,7 +14,7 @@ export async function processImage(bitmap, mode, options) {
   }
   const source = options.rotation || options.steps?.length ? await editSource(bitmap, options) : bitmap;
   const originalCodec = options.requestedFormat === 'original'
-    ? LOCAL_RASTER_FORMATS.find(({ mimeType }) => mimeType === options.originalType)
+    ? LOCAL_RASTER_FORMATS.find(({ mimeType, decodeOnly }) => mimeType === options.originalType && !decodeOnly)
     : undefined;
   const codec = originalCodec || ADDITIONAL_OUTPUTS.find(({ id }) => id === options.requestedFormat);
   if (codec) return encodeAdditionalFormat(source, mode, options, codec);

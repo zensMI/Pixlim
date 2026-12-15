@@ -5,7 +5,8 @@ import { readExifOrientation } from '../utils/exif.js';
 function localRasterFormat(file) {
   const extension = (file.name || '').split('.').at(-1).toLowerCase();
   return LOCAL_RASTER_FORMATS.find(({ ext, mimeType, id }) =>
-    ext === extension || mimeType === file.type || (id === 'tiff' && extension === 'tif'));
+    ext === extension || mimeType === file.type || (id === 'tiff' && extension === 'tif') ||
+    (id === 'libheif' && (extension === 'heif' || file.type === 'image/heif')));
 }
 
 export const VIDEO_INPUT_TYPES = new Set(['video/mp4', 'video/webm']);
@@ -23,14 +24,6 @@ export function validateImageFile(file) {
   }
 
   const name = (file.name || '').toLowerCase();
-  if (name.endsWith('.heic') || name.endsWith('.heif') || file.type === 'image/heic' || file.type === 'image/heif') {
-    return {
-      valid: false,
-      error: `${file.name}: formato HEIC/HEIF não é decodificado nativamente pelo navegador. Converta para JPEG/PNG no iPhone antes de enviar.`,
-      mimeType: file.type
-    };
-  }
-
   const local = localRasterFormat(file);
   let mimeType = local?.mimeType ?? file.type;
   if (!mimeType) {
@@ -81,7 +74,8 @@ export async function decodeImage(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let pixels;
     switch (local.id) {
-      case 'jxl': pixels = await codecs.codecRegistry.decode('jxl', bytes); break;
+      case 'jxl':
+      case 'libheif': pixels = await codecs.codecRegistry.decode(local.id, bytes); break;
       case 'qoi': pixels = codecs.decodeQOI(bytes); break;
       case 'tga': pixels = codecs.decodeTGA(bytes); break;
       case 'tiff': pixels = await codecs.decodeTIFF(bytes); break;

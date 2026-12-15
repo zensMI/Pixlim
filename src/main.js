@@ -4,7 +4,7 @@ import { calcPercentSize, DEFAULT_MAX_DIMENSION } from './core/resizer.js';
 import { ANIMATION_OUTPUTS } from './codecs/formats.js';
 import { ADDITIONAL_OUTPUTS } from './core/process-image.js';
 import { formatLabel } from './core/converter.js';
-import { runCompressionJob, runWithConcurrency } from './core/worker-client.js';
+import { runCompressionJob, runDecodeJob, runWithConcurrency } from './core/worker-client.js';
 import { createZipBlob } from './core/zip.js';
 import { bindImageAnalysis } from './ui/image-analysis.js';
 import { initDropzone } from './ui/dropzone.js';
@@ -312,8 +312,9 @@ async function compressSingleItem(item, { mode, options }) {
       const { captureVideoFrames } = await import('./ui/video-input.js');
       capturedFrames = await captureVideoFrames(item.file, options);
     }
+    const decode = item.mimeType === 'image/heic' ? runDecodeJob : decodeImage;
     const bitmap = hasAnimationSource || capturedFrames ? null :
-      (await decodeImage(isVideo ? item.originalPreview : item.file)).bitmap;
+      (await decode(isVideo ? item.originalPreview : item.file)).bitmap;
     const result = await runCompressionJob(bitmap, mode, {
       ...options,
       originalType: isVideo && !isAnimation ? 'image/png' : options.originalType,
@@ -431,7 +432,7 @@ async function handleIncomingFiles(files) {
         const { captureVideoPoster } = await import('./ui/video-input.js');
         ({ width, height, preview } = await captureVideoPoster(file));
       } else {
-        const decoded = await decodeImage(file);
+        const decoded = await (mimeType === 'image/heic' ? runDecodeJob(file) : decodeImage(file));
         try {
           width = decoded.width;
           height = decoded.height;
