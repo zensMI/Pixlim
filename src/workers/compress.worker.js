@@ -4,6 +4,12 @@ self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'developer-export') {
+      const { runExportJob } = await import('../devtools/export-jobs.js');
+      const result = await runExportJob(event.data.request);
+      self.postMessage({ id, ok: true, ...result });
+      return;
+    }
     if (event.data.action === 'decode') {
       const { decodeImage } = await import('../core/decoder.js');
       const result = await decodeImage(event.data.file);

@@ -107,7 +107,8 @@ export function generateReactNextSnippet(opts) {
     priority = false,
     sizes = '(max-width: 768px) 100vw, 1200px',
     quality = 85,
-    className
+    className,
+    component = false
   } = opts;
 
   const props = [
@@ -121,7 +122,8 @@ export function generateReactNextSnippet(opts) {
   if (priority) props.push('  priority');
   if (className) props.push(`  className="${escapeAttr(className)}"`);
 
-  return `import Image from 'next/image';\n\n<Image\n${props.join('\n')}\n/>`;
+  const image = `<Image\n${props.join('\n')}\n/>`;
+  return `import Image from 'next/image';\n\n${component ? `export default function Imagem() {\n  return (\n${image.split('\n').map((line) => `    ${line}`).join('\n')}\n  );\n}` : image}`;
 }
 
 /**
@@ -146,11 +148,12 @@ export function generateAstroSnippet(opts) {
     width,
     height,
     sizes = '(max-width: 768px) 100vw, 1200px',
-    className
+    className,
+    localImport = false
   } = opts;
 
   const attrs = [
-    `  src="${escapeAttr(src)}"`,
+    localImport ? '  src={source}' : `  src="${escapeAttr(src)}"`,
     `  widths={[${widths.join(', ')}]}`,
     `  formats={[${formats.map((f) => `'${f}'`).join(', ')}]}`,
     `  sizes="${escapeAttr(sizes)}"`,
@@ -160,7 +163,7 @@ export function generateAstroSnippet(opts) {
   ];
   if (className) attrs.push(`  class="${escapeAttr(className)}"`);
 
-  return `---\nimport { Picture } from 'astro:assets';\n---\n\n<Picture\n${attrs.join('\n')}\n/>`;
+  return `---\nimport { Picture } from 'astro:assets';${localImport ? `\nimport source from ${JSON.stringify(src)};` : ''}\n---\n\n<Picture\n${attrs.join('\n')}\n/>`;
 }
 
 /**
@@ -305,4 +308,46 @@ export function generateSvgPlaceholder(opts = {}) {
     `<rect width="${width}" height="${height}" fill="url(#g)"/>` +
     `</svg>`
   );
+}
+
+export function generateImageMap({ src, dimensions, areas, alt = '' }) {
+  const { width, height } = dimensions;
+  const shapes = { rect: 4, circle: 3, poly: 6 };
+  const markup = [];
+  if (!areas.length || areas.length > 50) throw new Error('Informe de 1 a 50 áreas.');
+
+  for (const [index, { shape, coords, href, label }] of areas.entries()) {
+    const expected = shapes[shape];
+    const region = index + 1;
+    if (!Object.hasOwn(shapes, shape) || !label || coords.some((point) => !Number.isInteger(point) || point < 0) ||
+        (shape === 'poly' ? coords.length < expected || coords.length % 2 !== 0 : coords.length !== expected)) {
+      throw new Error(`Área ${region}: forma, coordenadas ou texto alternativo inválido.`);
+    }
+
+    const outside = shape === 'circle'
+      ? coords[2] === 0 || coords[0] - coords[2] < 0 || coords[1] - coords[2] < 0 ||
+        coords[0] + coords[2] > width || coords[1] + coords[2] > height
+      : coords.some((point, i) => point > (i % 2 === 0 ? width : height));
+    if (outside || (shape === 'rect' && (coords[0] >= coords[2] || coords[1] >= coords[3]))) {
+      throw new Error(`Área ${region}: as coordenadas precisam caber na imagem de ${width} × ${height} px.`);
+    }
+
+    let url;
+    try {
+      url = new URL(href, 'https://example.com/');
+    } catch {
+      throw new Error(`Área ${region}: endereço de destino inválido.`);
+    }
+    if (!href || !['https:', 'http:'].includes(url.protocol)) {
+      throw new Error(`Área ${region}: use um link HTTP, HTTPS ou um caminho relativo.`);
+    }
+    markup.push(`  <area shape="${shape}" coords="${coords.join(',')}" href="${escapeAttr(href)}" alt="${escapeAttr(label)}">`);
+  }
+
+  return [
+    `<img src="${escapeAttr(src)}" width="${width}" height="${height}" alt="${escapeAttr(alt)}" usemap="#pixlim-mapa">`,
+    '<map name="pixlim-mapa">',
+    ...markup,
+    '</map>'
+  ].join('\n');
 }

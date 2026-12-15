@@ -19,6 +19,7 @@ Conversor e compressor de imagens **100% local, gratuito e sem backend**. Tudo r
 - **Privacidade**: remoção automática de metadados EXIF/GPS, respeitando orientação antes da limpeza.
 - **Comparador Antes/Depois**: slider arrastável + Zoom 100%.
 - **Lote**: até 20 imagens com até dois processos simultâneos e download em ZIP, TAR ou TAR.GZ offline.
+- **Ferramentas para desenvolvedores**: conjuntos de imagens responsivas com HTML, Astro, Next.js e CSS, atlas e grade de sprites, SVG para TSX/Vue, arte ASCII/Braille, pixels em JSON e C, Base64, mapa de links, imagens embutidas em documentos, Gzip/Brotli e orçamento de página com LCP simulado.
 - **PWA**: instalável e funcional offline após o primeiro carregamento. Os codecs WASM ficam disponíveis offline depois do primeiro uso de cada codec.
 
 O catálogo completo da expansão está em [plano-500-features.md](plano-500-features.md).
@@ -44,6 +45,32 @@ npm run build
 ```
 
 O comando recria `dist/` com a aplicação e os codecs locais. A pasta pode ser servida na raiz ou em um subdiretório em hospedagem estática com HTTPS.
+
+## Configuração e incorporação
+
+O painel de desenvolvedores importa e exporta `.pixlimrc.json`. Links para a aplicação também aceitam parâmetros como `?preset=ecommerce&format=webp` ou `?maxWidth=1200&maxBytes=307200&format=webp`.
+
+Para incorporar, abra `embed.html?parentOrigin=https%3A%2F%2Fcms.example` em um iframe e informe a origem exata do site hospedeiro em `parentOrigin`. Depois de carregar o iframe, envie um `File` local de imagem ao Pixlim.
+
+```js
+iframe.contentWindow.postMessage(
+  { type: 'pixlim:convert', id: 'foto-1', file: arquivo, config: { format: 'webp', maxWidth: 1200 } },
+  origemPixlim
+);
+```
+
+A resposta `pixlim:result` contém `id`, `blob`, `filename`, `width`, `height` e `format`. Em caso de falha, `pixlim:error` contém `id` e `error`. No listener do site hospedeiro, confira `event.origin` e `event.source` antes de usar a resposta. As mensagens e o processamento ficam no navegador.
+
+O build também inclui um Web Component para páginas que servem a pasta `dist/`.
+
+```html
+<script type="module" src="./integrations/web-component/pixlim-compressor.js"></script>
+<pixlim-compressor target="300kb" format="image/webp" max-width="1920"></pixlim-compressor>
+```
+
+Ao concluir a conversão, o componente emite `pixlim:compressed` com o Blob, o nome sugerido, as dimensões e o indicador `targetMet`.
+
+A importação por URL depende da permissão CORS do servidor da imagem. O bookmarklet abre o endereço no campo de importação. O download começa ao clicar em **Carregar imagem**.
 
 ## Testes
 

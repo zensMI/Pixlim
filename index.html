@@ -48,6 +48,16 @@
         </p>
       </section>
 
+      <details id="remote-source" class="card remote-source">
+        <summary>Abrir imagem por URL</summary>
+        <form id="remote-source-form" class="field">
+          <label for="remote-source-url">URL da imagem</label>
+          <input id="remote-source-url" type="url" class="input" placeholder="https://…" required />
+          <button class="btn btn-secondary" type="submit">Carregar imagem</button>
+          <p class="stat-sub">O navegador baixa a imagem se o servidor permitir o acesso.</p>
+        </form>
+      </details>
+
       <main id="workspace" class="workspace" hidden>
         <section class="card comparator-wrap">
           <div id="comparator" class="comparator" aria-label="Comparador antes e depois">
@@ -331,6 +341,121 @@
         </div>
         <div id="batch-grid" class="batch-grid"></div>
       </section>
+
+      <details id="developer-tools" class="card developer-tools">
+        <summary class="section-title">Ferramentas para desenvolvedores</summary>
+        <form id="dev-form" class="field">
+          <label for="dev-tool">Ferramenta</label>
+          <select id="dev-tool" class="select">
+            <option value="responsive">Imagens responsivas e código</option>
+            <option value="atlas">Montar atlas de sprites</option>
+            <option value="slice">Fatiar atlas de sprites</option>
+            <option value="embedded">Otimizar imagens embutidas em documentos</option>
+            <option value="svg">Inspecionar SVG e exportar componente</option>
+            <option value="map">Mapa de links em uma imagem</option>
+            <option value="code">Converter imagem em código</option>
+            <option value="base64-encode">Codificar em Base64</option>
+            <option value="base64-decode">Decodificar Base64</option>
+            <option value="size-report">Comparar tamanhos de compressão</option>
+            <option value="budget">Orçamento de página e estimativa LCP</option>
+          </select>
+          <div id="dev-files-group" class="field">
+            <label for="dev-files">Arquivos da ferramenta</label>
+            <input id="dev-files" class="input" type="file" />
+            <label for="dev-source">Quando nenhum arquivo for escolhido</label>
+            <select id="dev-source" class="select">
+              <option value="original">Usar original da seleção ou do lote</option>
+              <option value="optimized">Usar saída otimizada disponível</option>
+            </select>
+          </div>
+          <fieldset class="field" data-dev-tools="responsive">
+            <legend>Imagens responsivas</legend>
+            <label for="dev-widths">Larguras em pixels</label>
+            <input id="dev-widths" class="input" type="text" value="400, 800, 1200, 1600" maxlength="60" />
+            <label for="dev-alt">Texto alternativo</label>
+            <input id="dev-alt" class="input" type="text" maxlength="240" />
+            <label class="checkbox-row"><input id="dev-avif" type="checkbox" checked /> Incluir AVIF</label>
+          </fieldset>
+          <fieldset class="field" data-dev-tools="slice" hidden>
+            <legend>Grade de sprites</legend>
+            <div class="developer-grid">
+              <label>Colunas<input id="dev-cols" class="input" type="number" min="1" max="64" step="1" value="2" required /></label>
+              <label>Linhas<input id="dev-rows" class="input" type="number" min="1" max="64" step="1" value="2" required /></label>
+              <label>Margem em px<input id="dev-margin" class="input" type="number" min="0" max="4096" step="1" value="0" required /></label>
+              <label>Espaçamento em px<input id="dev-spacing" class="input" type="number" min="0" max="4096" step="1" value="0" required /></label>
+            </div>
+          </fieldset>
+          <fieldset class="field" data-dev-tools="embedded" hidden>
+            <legend>Documentos HTML, Markdown e CSS</legend>
+            <label class="checkbox-row"><input id="dev-embedded-webp" type="checkbox" /> Converter imagens embutidas para WebP quando economizar espaço</label>
+          </fieldset>
+          <fieldset class="field" data-dev-tools="svg" hidden>
+            <legend>Componente SVG</legend>
+            <label for="dev-svg-format">Framework</label>
+            <select id="dev-svg-format" class="select"><option value="react">React TSX</option><option value="vue">Vue</option></select>
+          </fieldset>
+          <fieldset class="field" data-dev-tools="map" hidden>
+            <legend>Mapa de links</legend>
+            <label for="dev-map-alt">Texto alternativo da imagem</label>
+            <input id="dev-map-alt" class="input" type="text" maxlength="240" />
+            <label for="dev-map-areas">Uma área por linha</label>
+            <textarea id="dev-map-areas" class="input code-field" rows="5" maxlength="12000" aria-describedby="dev-map-hint" placeholder="rect | 0,0,48,32 | /produtos | Ver produtos"></textarea>
+            <p id="dev-map-hint" class="stat-sub">Formato: forma | coordenadas em px | link | texto alternativo. Use rect (x1,y1,x2,y2), circle (x,y,raio) ou poly (pares x,y).</p>
+          </fieldset>
+          <fieldset class="field" data-dev-tools="code" hidden>
+            <legend>Saída de código</legend>
+            <label for="dev-code-format">Formato</label>
+            <select id="dev-code-format" class="select">
+              <option value="ascii">Arte ASCII</option><option value="braille">Arte Braille</option>
+              <option value="pixels">Pixels RGBA em JSON</option>
+              <option value="rgb565">Header C RGB565</option><option value="mono">Header C monocromático</option>
+              <option value="palette">Paleta em CSS</option><option value="placeholder">Placeholder SVG</option>
+              <option value="opengraph">Tags Open Graph e Twitter</option>
+            </select>
+          </fieldset>
+          <fieldset class="field" data-dev-tools="base64-decode" hidden>
+            <legend>Decodificação</legend>
+            <label for="dev-encoded">Base64 ou Data URI</label>
+            <textarea id="dev-encoded" class="input code-field" rows="5" spellcheck="false"></textarea>
+          </fieldset>
+          <fieldset class="field" data-dev-tools="budget" hidden>
+            <legend>Limites e conexão simulada</legend>
+            <div class="developer-grid developer-grid--budget">
+              <label>Página em KB<input id="dev-budget-page" class="input" type="number" min="1" value="150" required /></label>
+              <label>Imagem em KB<input id="dev-budget-image" class="input" type="number" min="1" value="100" required /></label>
+              <label>Conexão<select id="dev-network" class="select"><option value="4g">4G</option><option value="fast-3g">3G</option><option value="slow-3g">3G lento</option><option value="wifi">Wi-Fi</option></select></label>
+            </div>
+          </fieldset>
+          <div class="developer-actions">
+            <button id="dev-run" class="btn btn-primary" type="submit">Gerar</button>
+            <button id="dev-copy" class="btn btn-secondary" type="button" disabled>Copiar código</button>
+            <button id="dev-download" class="btn btn-secondary" type="button" disabled>Baixar</button>
+          </div>
+        </form>
+        <p id="dev-status" class="stat-sub" role="status"></p>
+        <img id="dev-preview" alt="Prévia do arquivo gerado" hidden />
+        <div id="dev-snippet-group" class="field" hidden>
+          <label for="dev-snippet">Código para visualizar e copiar</label>
+          <select id="dev-snippet" class="select">
+            <option value="html">HTML picture</option>
+            <option value="next">Next.js TSX</option>
+            <option value="astro">Astro</option>
+            <option value="css">CSS image-set</option>
+          </select>
+        </div>
+        <textarea id="dev-result" class="input code-field" aria-label="Código gerado" rows="8" readonly hidden></textarea>
+        <details class="field dev-project">
+          <summary>Bookmarklet para outras páginas</summary>
+          <button id="copy-image-bookmarklet" class="btn btn-secondary" type="button">Copiar código do favorito</button>
+          <p class="stat-sub">Use o código como endereço de um favorito. Abra o favorito em uma página com imagens para escolher uma URL e abrir no Pixlim.</p>
+        </details>
+        <details class="field dev-project">
+          <summary>Configuração do projeto</summary>
+          <label for="import-project-config">Importar .pixlimrc.json</label>
+          <input id="import-project-config" class="input" type="file" accept=".json,application/json" />
+          <button id="export-project-config" class="btn btn-secondary" type="button">Baixar .pixlimrc.json</button>
+        </details>
+      </details>
 
       <!-- History Section -->
       <section id="history-section" class="card" hidden>

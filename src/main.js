@@ -1,11 +1,14 @@
 import { canvasToBlob, renderImage } from './core/compressor.js';
 import { decodeImage, validateImageFile, VIDEO_INPUT_TYPES } from './core/decoder.js';
+import { readProjectConfig, readQueryConfig, toRequestedFormat } from './core/project-settings.js';
+import { serializePixlimConfig } from './devtools/svg-base64-config.js';
 import { calcPercentSize, DEFAULT_MAX_DIMENSION } from './core/resizer.js';
 import { ANIMATION_OUTPUTS } from './codecs/formats.js';
 import { ADDITIONAL_OUTPUTS } from './core/process-image.js';
 import { formatLabel } from './core/converter.js';
 import { runCompressionJob, runDecodeJob, runWithConcurrency } from './core/worker-client.js';
 import { createZipBlob } from './core/zip.js';
+import { bindDeveloperTools } from './ui/developer-tools.js';
 import { bindImageAnalysis } from './ui/image-analysis.js';
 import { bindPlatformPresets } from './ui/platform-presets.js';
 import { initDropzone } from './ui/dropzone.js';
@@ -88,6 +91,9 @@ const state = {
   isProcessing: false,
   isLoading: false,
   pendingFiles: null,
+  targetLimits: {},
+  configuredQuality: null,
+  presetOutputOverride: false,
   recompressAfterJob: false,
   debounceTimer: null
 };
@@ -128,7 +134,8 @@ function readOptions(item) {
   const backgroundColor = els.jpegBgColor.value || '#ffffff';
 
   if (state.mode === 'preset') {
-    const preset = selectedPlatformPreset();
+    const preset = selectedPlatformPreset.value();
+    if (state.presetOutputOverride) preset.outputOverride = requestedFormat;
     return { mode: 'preset', options: { preset, originalType: item.mimeType, ...edits } };
   }
 
@@ -140,10 +147,12 @@ function readOptions(item) {
       options: {
         targetBytes: toBytes(val, unit),
         minQuality: Number(els.targetPriority.value),
+        maxQuality: state.configuredQuality ?? undefined,
         requestedFormat,
         originalType: item.mimeType,
         maxW: DEFAULT_MAX_DIMENSION,
         maxH: DEFAULT_MAX_DIMENSION,
+        ...state.targetLimits,
         backgroundColor,
         ...edits
       }
@@ -160,7 +169,7 @@ function readOptions(item) {
         maxH,
         requestedFormat,
         originalType: item.mimeType,
-        quality: 0.82,
+        quality: state.configuredQuality ?? 0.82,
         backgroundColor,
         ...edits
       }
@@ -549,11 +558,141 @@ function scheduleAutoRecompress() {
   }, 180);
 }
 
+function snapshotProject() {
+  const budgetPage = Number(document.getElementById('dev-budget-page').value) * 1024;
+  const budgetImage = Number(document.getElementById('dev-budget-image').value) * 1024;
+  const dimensions = state.mode === 'dimension'
+    ? { maxWidth: Number(els.maxWidth.value) || null, maxHeight: Number(els.maxHeight.value) || null }
+    : { maxWidth: state.targetLimits.maxW, maxHeight: state.targetLimits.maxH };
+  return {
+    mode: state.mode,
+    format: els.outputFormat.value.replace(/^image\//, ''),
+    quality: state.mode === 'dimension' ? (state.configuredQuality ?? 0.82) : Number(els.qualitySlider.value) / 100,
+    ...dimensions,
+    maxBytes: state.mode === 'target' ? toBytes(els.targetSize.value, els.targetUnit.value) || 300 * 1024 : null,
+    ...(state.mode === 'preset' ? selectedPlatformPreset.selection() : {}),
+    overridePresetFormat: state.presetOutputOverride,
+    rotation: Number(els.rotation.value),
+    cropRatio: els.cropRatio.value,
+    imageEffect: els.imageEffect.value,
+    watermark: els.watermark.value,
+    effort: Number(els.effort.value),
+    priority: Number(els.targetPriority.value),
+    backgroundColor: els.jpegBgColor.value,
+    renamePattern: els.keepSuffix.checked ? '{name}-otimizada' : '{name}',
+    performanceBudget: { maxPageBytes: budgetPage, maxImageBytes: budgetImage }
+  };
+}
+
+function applyProject(config) {
+  if (config.mode === 'preset' && !selectedPlatformPreset.select(config.preset, config.presetVariant)) {
+    throw new Error('O preset da configuração não está disponível neste navegador.');
+  }
+  els.outputFormat.value = toRequestedFormat(config.format);
+  els.qualitySlider.value = String(Math.round(config.quality * 100));
+  state.configuredQuality = config.quality;
+  els.qualityValue.textContent = els.qualitySlider.value;
+  els.maxWidth.value = config.maxWidth ?? '';
+  els.maxHeight.value = config.maxHeight ?? '';
+  els.targetSize.value = (config.maxBytes ?? 300 * 1024) / 1024;
+  els.targetUnit.value = 'KB';
+  els.targetPriority.value = Object.values({ balanced: 0.25, quality: 0.5, dimension: 0 }).includes(config.priority)
+    ? String(config.priority) : '0.25';
+  state.targetLimits = config.mode === 'target'
+    ? { maxW: config.maxWidth ?? DEFAULT_MAX_DIMENSION, maxH: config.maxHeight ?? DEFAULT_MAX_DIMENSION }
+    : {};
+  state.presetOutputOverride = config.overridePresetFormat;
+  els.rotation.value = String(config.rotation);
+  els.cropRatio.value = config.cropRatio;
+  els.imageEffect.value = config.imageEffect;
+  els.watermark.value = config.watermark;
+  els.effort.value = String(config.effort);
+  els.effortValue.value = els.effort.value;
+  els.jpegBgColor.value = config.backgroundColor;
+  els.keepSuffix.checked = config.renamePattern !== '{name}';
+  document.getElementById('dev-budget-page').value = config.performanceBudget.maxPageBytes / 1024;
+  document.getElementById('dev-budget-image').value = config.performanceBudget.maxImageBytes / 1024;
+  updateModeUI(config.mode);
+  if (state.items.length) scheduleAutoRecompress();
+}
+
+document.getElementById('export-project-config').addEventListener('click', () => {
+  try {
+    const blob = new Blob([serializePixlimConfig(snapshotProject())], { type: 'application/json' });
+    downloadBlob(blob, '.pixlimrc.json');
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+});
+
+const projectInput = document.getElementById('import-project-config');
+projectInput.addEventListener('change', async () => {
+  const file = projectInput.files[0];
+  projectInput.value = '';
+  if (!file) return;
+  try {
+    if (file.size > 64 * 1024) throw new Error('O arquivo de configuração deve ter até 64 KB.');
+    applyProject(readProjectConfig(await file.text()));
+    showToast('Configuração carregada.', 'success');
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+});
+
+bindDeveloperTools(document.getElementById('developer-tools'), {
+  getSelectedItem,
+  getItems: () => state.items
+});
+
+document.getElementById('copy-image-bookmarklet').addEventListener('click', async () => {
+  try {
+    const { makeImageBookmarklet } = await import('./ui/remote-image.js');
+    await navigator.clipboard.writeText(makeImageBookmarklet(location.href));
+    showToast('Código do favorito copiado.', 'success');
+  } catch {
+    showToast('A área de transferência não está disponível.', 'error');
+  }
+});
+
+function applyBookmarkletUrl() {
+  const bookmarkletUrl = new URLSearchParams(location.hash.slice(1)).get('image-url');
+  if (!bookmarkletUrl) return;
+  document.getElementById('remote-source').open = true;
+  document.getElementById('remote-source-url').value = bookmarkletUrl;
+  history.replaceState(history.state, '', location.pathname + location.search);
+}
+
+window.addEventListener('hashchange', applyBookmarkletUrl);
+applyBookmarkletUrl();
+
+const remoteForm = document.getElementById('remote-source-form');
+const remoteSubmit = remoteForm.querySelector('button');
+
+async function importRemoteUrl(url) {
+  if (remoteSubmit.disabled) return;
+  remoteSubmit.disabled = true;
+  try {
+    const { loadRemoteImage } = await import('./ui/remote-image.js');
+    const file = await loadRemoteImage(url);
+    await handleIncomingFiles([file]);
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    remoteSubmit.disabled = false;
+  }
+}
+
+remoteForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  void importRemoteUrl(document.getElementById('remote-source-url').value);
+});
+
 // Event bindings
 initDropzone({
   dropzoneEl: els.dropzone,
   fileInputEl: els.fileInput,
-  onFiles: handleIncomingFiles
+  onFiles: handleIncomingFiles,
+  onRemoteUrl: importRemoteUrl
 });
 
 els.tabBtns.forEach((btn, index) => {
@@ -612,6 +751,7 @@ els.dimPercentBtns.forEach((btn) => {
 });
 
 els.qualitySlider.addEventListener('input', () => {
+  state.configuredQuality = Number(els.qualitySlider.value) / 100;
   els.qualityValue.textContent = els.qualitySlider.value;
   scheduleAutoRecompress();
 });
@@ -678,6 +818,13 @@ els.clearHistoryBtn.addEventListener('click', async () => {
   await renderHistory();
   showToast('Histórico local limpo.', 'info');
 });
+
+try {
+  const queryConfig = readQueryConfig(location.search);
+  if (queryConfig) applyProject(queryConfig);
+} catch (error) {
+  showToast(error.message, 'error');
+}
 
 // Initialize history & Service Worker
 renderHistory();

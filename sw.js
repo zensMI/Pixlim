@@ -1,11 +1,15 @@
-const CACHE_NAME = 'pixlim-v13';
+const CACHE_NAME = 'pixlim-v18';
 const ASSETS = [
   './',
   './index.html',
+  './embed.html',
+  './integrations/web-component/pixlim-compressor.js',
   './manifest.json',
   './public/icons/icon.svg',
   './src/styles.css',
   './src/main.js',
+  './src/embed.js',
+  './src/core/project-settings.js',
   './src/core/compressor.js',
   './src/core/animation-input.js',
   './src/core/animation-job.js',
@@ -14,6 +18,12 @@ const ASSETS = [
   './src/presets/platforms.js',
   './src/presets/custom-presets.js',
   './src/devtools/markup-generators.js',
+  './src/devtools/export-jobs.js',
+  './src/devtools/inline-images.js',
+  './src/devtools/perf-budget.js',
+  './src/devtools/pixel-converters.js',
+  './src/devtools/spritesheet.js',
+  './src/devtools/svg-base64-config.js',
   './src/core/converter.js',
   './src/core/decoder.js',
   './src/core/resizer.js',
@@ -25,6 +35,9 @@ const ASSETS = [
   './src/ui/image-analysis.js',
   './src/ui/toast.js',
   './src/ui/platform-presets.js',
+  './src/ui/developer-tools.js',
+  './src/ui/svg-export.js',
+  './src/ui/remote-image.js',
   './src/ui/video-input.js',
   './src/utils/download.js',
   './src/utils/exif.js',
@@ -89,7 +102,7 @@ self.addEventListener('fetch', (event) => {
   const cacheOnDemand = new URL(event.request.url).pathname.startsWith(vendorPath);
   event.respondWith((async () => {
     const cache = await caches.open(cacheOnDemand ? 'pixlim-codec-assets-v1' : CACHE_NAME);
-    const cached = await cache.match(event.request);
+    const cached = await cache.match(event.request, { ignoreSearch: event.request.mode === 'navigate' });
     if (cached) return cached;
     const response = await fetch(event.request);
     if (cacheOnDemand && response.ok) await cache.put(event.request, response.clone());

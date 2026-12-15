@@ -1,19 +1,19 @@
 import { processImage } from './process-image.js';
 
+const workerUrl = new URL('../workers/compress.worker.js', import.meta.url);
+
 let workerInstance = null;
 let jobCounter = 0;
 const pendingJobs = new Map();
 
 function canUseWorker() {
-  return typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
+  return typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' &&
+    workerUrl.origin === globalThis.location?.origin;
 }
 
 function getWorker() {
   if (workerInstance) return workerInstance;
-  workerInstance = new Worker(
-    new URL('../workers/compress.worker.js', import.meta.url),
-    { type: 'module' }
-  );
+  workerInstance = new Worker(workerUrl, { type: 'module' });
   workerInstance.onmessage = (event) => {
     const { id, ...payload } = event.data;
     const job = pendingJobs.get(id);
@@ -70,6 +70,12 @@ export async function runDecodeJob(file) {
   if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'decode', file }, []);
   const { decodeImage } = await import('./decoder.js');
   return decodeImage(file);
+}
+
+export async function runDeveloperJob(request) {
+  if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'developer-export', request }, []);
+  const { runExportJob } = await import('../devtools/export-jobs.js');
+  return runExportJob(request);
 }
 
 function postJob(payload, transfer) {

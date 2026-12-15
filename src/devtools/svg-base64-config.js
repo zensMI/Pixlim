@@ -1,3 +1,5 @@
+import { EXTENDED_CODEC_FORMATS } from '../codecs/formats.js';
+
 /**
  * SVG-to-JSX/Vue Converter, Standalone Base64 Helper, Compression Size Estimator,
  * and .pixlimrc.json Config Loader (Features 365, 368, 369, 370, 371).
@@ -214,22 +216,43 @@ export function decodeBase64(input) {
 export async function estimateCompressionSizes(input) {
   const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
   const { base64 } = encodeBase64(bytes);
-  let gzipBytes = null;
+  const base64Data = new TextEncoder().encode(base64);
+  const [gzipBytes, brotliBytes, base64GzipBytes, base64BrotliBytes] = await Promise.all([
+    compressedSize(bytes, 'gzip'), measureBrotli(bytes),
+    compressedSize(base64Data, 'gzip'), measureBrotli(base64Data)
+  ]);
+  return { rawBytes: bytes.length, base64Bytes: base64.length, gzipBytes, brotliBytes, base64GzipBytes, base64BrotliBytes };
+}
 
-  if (typeof CompressionStream !== 'undefined') {
-    const cs = new CompressionStream('gzip');
-    const writer = cs.writable.getWriter();
-    writer.write(bytes);
-    writer.close();
-    const compressedBuf = await new Response(cs.readable).arrayBuffer();
-    gzipBytes = compressedBuf.byteLength;
+let brotliModule;
+
+async function measureBrotli(bytes) {
+  const native = await compressedSize(bytes, 'brotli');
+  if (native !== null || typeof location === 'undefined') return native;
+  try {
+    brotliModule ??= (async () => {
+      const module = await import('../../public/codecs/brotli/pkg.web/brotli_wasm.js');
+      await module.default();
+      return module;
+    })();
+    const codec = await brotliModule;
+    return codec.compress(bytes, { quality: 6 }).length;
+  } catch {
+    brotliModule = undefined;
+    return null;
   }
+}
 
-  return {
-    rawBytes: bytes.length,
-    base64Bytes: base64.length,
-    gzipBytes
-  };
+async function compressedSize(bytes, format) {
+  if (typeof CompressionStream === 'undefined') return null;
+  let compression;
+  try {
+    compression = new CompressionStream(format);
+  } catch {
+    return null;
+  }
+  const compressed = new Blob([bytes]).stream().pipeThrough(compression);
+  return (await new Response(compressed).arrayBuffer()).byteLength;
 }
 
 export const DEFAULT_PIXLIM_CONFIG = Object.freeze({
@@ -249,7 +272,10 @@ export const DEFAULT_PIXLIM_CONFIG = Object.freeze({
   }
 });
 
-const ALLOWED_CONFIG_FORMATS = new Set(['webp', 'avif', 'jpeg', 'png', 'original']);
+const ALLOWED_CONFIG_FORMATS = new Set([
+  'webp', 'avif', 'jpeg', 'png', 'original', 'smart',
+  ...EXTENDED_CODEC_FORMATS.filter(({ decodeOnly, id }) => !decodeOnly && id !== 'png32').map(({ id }) => id)
+]);
 
 /**
  * Load, validate, and normalize a `.pixlimrc.json` configuration object or JSON string (Feature 370).
@@ -266,38 +292,51 @@ export function loadPixlimConfig(raw) {
     throw new Error(`Formato inválido em .pixlimrc.json: ${format}`);
   }
 
-  const quality =
-    parsed.quality == null
-      ? DEFAULT_PIXLIM_CONFIG.quality
-      : Math.min(1, Math.max(0.05, Number(parsed.quality)));
-  if (Number.isNaN(quality)) {
-    throw new Error('Valor de quality inválido em .pixlimrc.json.');
-  }
-
-  const maxWidth = parsed.maxWidth == null ? null : Math.max(1, Math.round(Number(parsed.maxWidth)));
-  const maxHeight = parsed.maxHeight == null ? null : Math.max(1, Math.round(Number(parsed.maxHeight)));
-  const maxBytes = parsed.maxBytes == null ? null : Math.max(1024, Math.round(Number(parsed.maxBytes)));
+  const quality = parsed.quality == null ? DEFAULT_PIXLIM_CONFIG.quality : validateNumber(parsed.quality, 'quality', 0, 1);
+  const maxWidth = parsed.maxWidth == null ? null : Math.round(validateNumber(parsed.maxWidth, 'maxWidth', 1, 8192));
+  const maxHeight = parsed.maxHeight == null ? null : Math.round(validateNumber(parsed.maxHeight, 'maxHeight', 1, 8192));
+  const maxBytes = parsed.maxBytes == null ? null : Math.round(validateNumber(parsed.maxBytes, 'maxBytes', 1, 50 * 1024 * 1024));
+  const mode = parsed.mode ?? (parsed.preset ? 'preset' : maxBytes ? 'target' : maxWidth || maxHeight ? 'dimension' : 'quality');
+  if (!['target', 'dimension', 'quality', 'preset'].includes(mode)) throw new Error('Modo de compressão inválido.');
+  if (parsed.version !== undefined && Number(parsed.version) !== 1) throw new Error('Versão de configuração incompatível.');
+  const rotation = Number(parsed.rotation ?? 0);
+  if (![0, 90, 180, 270].includes(rotation)) throw new Error('Rotação inválida na configuração.');
 
   return {
     ...DEFAULT_PIXLIM_CONFIG,
-    version: Number(parsed.version || 1),
-    format,
+    mode, format,
     quality,
     maxWidth,
     maxHeight,
     maxBytes,
-    preset: parsed.preset ? String(parsed.preset) : null,
+    preset: parsed.preset ? String(parsed.preset).slice(0, 120) : null,
+    presetVariant: parsed.presetVariant ? String(parsed.presetVariant).slice(0, 120) : null,
+    overridePresetFormat: parsed.overridePresetFormat === true,
+    rotation,
+    cropRatio: ['1:1', '4:5', '16:9', '9:16'].includes(parsed.cropRatio) ? parsed.cropRatio : '',
+    imageEffect: ['autoLevels', 'autoWhiteBalance', 'grayscale', 'unsharpMask', 'denoise', 'removeWhiteBackground']
+      .includes(parsed.imageEffect) ? parsed.imageEffect : '',
+    watermark: typeof parsed.watermark === 'string' ? parsed.watermark.slice(0, 120) : '',
+    effort: Math.round(validateNumber(parsed.effort ?? 3, 'effort', 0, 9)),
+    priority: validateNumber(parsed.priority ?? 0.25, 'priority', 0, 0.95),
+    backgroundColor: /^#[a-f\d]{6}$/i.test(parsed.backgroundColor ?? '') ? parsed.backgroundColor : '#ffffff',
     stripMetadata: parsed.stripMetadata !== undefined ? Boolean(parsed.stripMetadata) : true,
-    renamePattern: String(parsed.renamePattern || DEFAULT_PIXLIM_CONFIG.renamePattern),
+    renamePattern: parsed.renamePattern === '{name}' ? '{name}' : DEFAULT_PIXLIM_CONFIG.renamePattern,
     performanceBudget: {
-      maxPageBytes: Number(
-        parsed.performanceBudget?.maxPageBytes ?? DEFAULT_PIXLIM_CONFIG.performanceBudget.maxPageBytes
-      ),
-      maxImageBytes: Number(
-        parsed.performanceBudget?.maxImageBytes ?? DEFAULT_PIXLIM_CONFIG.performanceBudget.maxImageBytes
-      )
+      maxPageBytes: validateNumber(parsed.performanceBudget?.maxPageBytes ??
+        DEFAULT_PIXLIM_CONFIG.performanceBudget.maxPageBytes, 'maxPageBytes', 1, Number.MAX_SAFE_INTEGER),
+      maxImageBytes: validateNumber(parsed.performanceBudget?.maxImageBytes ??
+        DEFAULT_PIXLIM_CONFIG.performanceBudget.maxImageBytes, 'maxImageBytes', 1, Number.MAX_SAFE_INTEGER)
     }
   };
+}
+
+function validateNumber(value, field, min, max) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < min || number > max) {
+    throw new Error(`Valor inválido em ${field}.`);
+  }
+  return number;
 }
 
 /**
@@ -319,6 +358,7 @@ export function parseHeadlessQueryParams(searchOrUrl) {
   const params = new URLSearchParams(query);
   const partial = {};
   if (params.has('preset')) partial.preset = params.get('preset');
+  if (params.has('variant')) partial.presetVariant = params.get('variant');
   if (params.has('format')) partial.format = params.get('format');
   if (params.has('quality')) partial.quality = Number(params.get('quality'));
   if (params.has('maxWidth')) partial.maxWidth = Number(params.get('maxWidth'));

@@ -1,8 +1,8 @@
 /**
  * Initialize drag & drop, click-to-upload, keyboard activation, and Ctrl+V paste.
- * @param {{ dropzoneEl: HTMLElement, fileInputEl: HTMLInputElement, onFiles: (files: File[]) => void }} params
+ * @param {{ dropzoneEl: HTMLElement, fileInputEl: HTMLInputElement, onFiles: (files: File[]) => void, onRemoteUrl?: (url: string) => void }} params
  */
-export function initDropzone({ dropzoneEl, fileInputEl, onFiles }) {
+export function initDropzone({ dropzoneEl, fileInputEl, onFiles, onRemoteUrl }) {
   const handleFileList = (fileList) => {
     if (!fileList || fileList.length === 0) return;
     onFiles(Array.from(fileList));
@@ -39,7 +39,12 @@ export function initDropzone({ dropzoneEl, fileInputEl, onFiles }) {
   dropzoneEl.addEventListener('drop', (e) => {
     e.preventDefault();
     dropzoneEl.classList.remove('is-dragover');
-    handleFileList(e.dataTransfer?.files);
+    if (e.dataTransfer?.files?.length) {
+      handleFileList(e.dataTransfer.files);
+    } else {
+      const url = e.dataTransfer?.getData('text/uri-list').split(/\r?\n/).find((line) => /^https?:\/\//i.test(line));
+      if (url) onRemoteUrl?.(url);
+    }
   });
 
   // Global clipboard paste (Ctrl+V / Cmd+V)

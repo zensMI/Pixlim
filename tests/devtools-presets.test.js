@@ -1,6 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
+import { generateImageMap } from '../src/devtools/markup-generators.js';
+import { projectJob, readQueryConfig } from '../src/core/project-settings.js';
+
 import {
   PLATFORM_PRESETS,
   PRESET_CATEGORIES,
@@ -604,4 +607,25 @@ describe('Module 13 — Batch Pipeline, Rename Engine, Folders, Multi-part ZIP &
     assert.equal(summaryJson.totalOutputBytes, 120_000);
     assert.equal(summaryJson.totalSavingsPercent, 60);
   });
+});
+
+
+it('validates map bounds and emits escaped image map attributes', () => {
+  const input = {
+    src: './foto.png', dimensions: { width: 40, height: 25 },
+    areas: [{ shape: 'rect', coords: [0, 0, 40, 25], href: '/catalogo?a=1&b=2', label: '"Catálogo"' }]
+  };
+  const code = generateImageMap(input);
+  assert.match(code, /usemap="#pixlim-mapa"/);
+  assert.match(code, /href="\/catalogo\?a=1&amp;b=2" alt="&quot;Catálogo&quot;"/);
+  input.areas[0].coords[2]++;
+  assert.throws(() => generateImageMap(input), /caber na imagem/);
+});
+
+it('turns a shared e-commerce link into a preset job with the requested output format', () => {
+  const job = projectJob(readQueryConfig('?preset=ecommerce&format=png'), 'image/jpeg');
+  assert.equal(job.mode, 'preset');
+  assert.equal(job.options.preset.id, 'shopify-product');
+  assert.equal(job.options.preset.outputOverride, 'image/png');
+  assert.throws(() => readQueryConfig('?maxWidth=Infinity'), /maxWidth/);
 });

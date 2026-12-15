@@ -61,7 +61,8 @@ async function processPreset(bitmap, options) {
   if (preset.pack) return exportPresetPack(source, preset);
   const fitted = fitPresetImage(source, preset);
   const result = await processImage(fitted, preset.maxBytes ? 'target' : 'quality', {
-    requestedFormat: preset.progressive ? 'mozjpeg' : preset.format === 'pdf' ? 'pdf' : `image/${preset.format}`,
+    requestedFormat: preset.outputOverride ?? (preset.progressive ? 'mozjpeg' : preset.format === 'pdf' ? 'pdf' : `image/${preset.format}`),
+    originalType: options.originalType,
     maxW: fitted.width,
     maxH: fitted.height,
     quality: preset.quality,

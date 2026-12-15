@@ -83,9 +83,21 @@ export function bindPlatformPresets(panel, onChange) {
   });
 
   fillChoices();
-  return () => {
-    const preset = resolvePreset(select.value, manager);
-    const selected = preset?.variants?.find(({ id }) => id === variant.value);
-    return { ...preset, ...selected, pack: !selected && PACK_PRESETS.has(preset?.id) };
+  return {
+    value() {
+      const preset = resolvePreset(select.value, manager);
+      const selected = preset?.variants?.find(({ id }) => id === variant.value);
+      return { ...preset, ...selected, pack: !selected && PACK_PRESETS.has(preset?.id) };
+    },
+    selection() {
+      return { preset: select.value, presetVariant: variant.value || null };
+    },
+    select(id, variantId) {
+      if (!resolvePreset(id, manager)) return false;
+      select.value = id;
+      fillVariants();
+      if (variantId && [...variant.options].some((option) => option.value === variantId)) variant.value = variantId;
+      return true;
+    }
   };
 }

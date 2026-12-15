@@ -3,6 +3,12 @@
  * Widget embeddable para otimização local de imagens no navegador ou abertura do Pixlim.
  */
 
+import { runCompressionJob, runDecodeJob } from '../../src/core/worker-client.js';
+import { readProjectConfig, projectJob } from '../../src/core/project-settings.js';
+import { validateImageFile, VIDEO_INPUT_TYPES } from '../../src/core/decoder.js';
+import { ANIMATION_OUTPUTS } from '../../src/codecs/formats.js';
+import { buildOutputFilename } from '../../src/utils/download.js';
+
 export function escapeHtml(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;')
@@ -31,7 +37,7 @@ export class PixlimCompressor extends BaseHTMLElement {
       target: this.getAttribute?.('target') || '300kb',
       format: this.getAttribute?.('format') || 'image/webp',
       maxWidth: Number(this.getAttribute?.('max-width')) || 1920,
-      quality: Number(this.getAttribute?.('quality')) || 0.82,
+      quality: this.getAttribute?.('quality') === null ? 0.82 : Number(this.getAttribute?.('quality') ?? 0.82),
       label: this.getAttribute?.('label') || 'Solte uma imagem ou clique para otimizar (Pixlim)'
     };
   }
@@ -46,42 +52,40 @@ export class PixlimCompressor extends BaseHTMLElement {
 
   async compressFile(file) {
     if (!file) return null;
-    const { format, maxWidth, quality } = this.config;
-
-    if (typeof createImageBitmap !== 'function' || typeof OffscreenCanvas !== 'function') {
-      const fallbackDetail = {
-        file,
+    if (this.processing) throw new Error('O componente já está processando uma imagem.');
+    this.processing = true;
+    try {
+      const { format, maxWidth, quality, target } = this.config;
+      const validation = validateImageFile(file);
+      if (!validation.valid) throw new Error(validation.error);
+      if (VIDEO_INPUT_TYPES.has(validation.mimeType)) throw new Error('Selecione um arquivo de imagem.');
+      const config = readProjectConfig({
+        format: format.replace(/^image\//, ''), maxWidth, quality, maxBytes: targetBytes(target)
+      });
+      const { mode, options } = projectJob(config, validation.mimeType);
+      const animation = ANIMATION_OUTPUTS.has(options.requestedFormat) &&
+        ['image/gif', 'image/png', 'image/apng', 'image/webp'].includes(validation.mimeType);
+      const bitmap = animation ? null : (await runDecodeJob(file)).bitmap;
+      const result = await runCompressionJob(bitmap, mode, { ...options, animationFile: animation ? file : undefined });
+      const detail = {
+        blob: result.blob,
         name: file.name,
-        originalBytes: file.size || 0,
-        outputBytes: file.size || 0,
-        format
+        filename: buildOutputFilename(file.name, result.format),
+        width: result.width,
+        height: result.height,
+        originalBytes: file.size,
+        outputBytes: result.blob.size,
+        format: result.format,
+        targetMet: result.blob.size <= config.maxBytes
       };
-      this.dispatchEvent?.(new CustomEvent('pixlim:compressed', { detail: fallbackDetail, bubbles: true }));
-      return fallbackDetail;
+      this.dispatchEvent(new CustomEvent('pixlim:compressed', { detail, bubbles: true }));
+      return detail;
+    } catch (error) {
+      this.dispatchEvent(new CustomEvent('pixlim:error', { detail: { error: error.message }, bubbles: true }));
+      throw error;
+    } finally {
+      this.processing = false;
     }
-
-    const bitmap = await createImageBitmap(file);
-    const scale = bitmap.width > maxWidth ? maxWidth / bitmap.width : 1;
-    const w = Math.max(1, Math.round(bitmap.width * scale));
-    const h = Math.max(1, Math.round(bitmap.height * scale));
-
-    const canvas = new OffscreenCanvas(w, h);
-    const ctx = canvas.getContext('2d');
-    ctx.drawImage(bitmap, 0, 0, w, h);
-    const blob = await canvas.convertToBlob({ type: format, quality });
-
-    const detail = {
-      blob,
-      name: file.name,
-      width: w,
-      height: h,
-      originalBytes: file.size,
-      outputBytes: blob.size,
-      format
-    };
-
-    this.dispatchEvent?.(new CustomEvent('pixlim:compressed', { detail, bubbles: true }));
-    return detail;
   }
 
   render() {
@@ -102,11 +106,13 @@ export class PixlimCompressor extends BaseHTMLElement {
           cursor: pointer;
         }
         .meta { font-size: 12px; color: #94a3b8; margin-top: 6px; }
-        input[type="file"] { display: none; }
+        input[type="file"] { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+        .dropzone:focus-within { outline: 2px solid #38bdf8; outline-offset: 3px; }
+        .dropzone.is-dragover { background: #164e63; }
       </style>
       <label class="dropzone">
         <div class="label-text">${safeLabel}</div>
-        <div class="meta">${safeMeta}</div>
+        <div class="meta" role="status">${safeMeta}</div>
         <input type="file" accept="image/*" />
       </label>
     `;
@@ -117,11 +123,42 @@ export class PixlimCompressor extends BaseHTMLElement {
     if (metaEl) metaEl.textContent = `Formato: ${format} · Alvo: ${target}`;
 
     const input = this.shadowRoot.querySelector?.('input[type="file"]');
-    input?.addEventListener('change', (e) => {
-      const file = e.target?.files?.[0];
-      if (file) this.compressFile(file);
+    const zone = this.shadowRoot.querySelector('.dropzone');
+    if (!input || !zone || !metaEl) return;
+    const submit = async (file) => {
+      if (!file) return;
+      metaEl.textContent = 'Processando…';
+      try {
+        const output = await this.compressFile(file);
+        metaEl.textContent = output.targetMet
+          ? `${output.width} × ${output.height} · ${output.outputBytes} bytes`
+          : `Tamanho alvo excedido · ${output.outputBytes} bytes`;
+      } catch (error) {
+        metaEl.textContent = error.message;
+      } finally {
+        input.value = '';
+      }
+    };
+    input.addEventListener('change', () => void submit(input.files[0]));
+    zone.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      zone.classList.add('is-dragover');
+    });
+    zone.addEventListener('dragleave', () => zone.classList.remove('is-dragover'));
+    zone.addEventListener('drop', (event) => {
+      event.preventDefault();
+      zone.classList.remove('is-dragover');
+      void submit(event.dataTransfer?.files[0]);
     });
   }
+}
+
+function targetBytes(value) {
+  const match = /^(\d+(?:[.,]\d+)?)\s*(b|kb|kib|mb|mib)?$/i.exec(value.trim());
+  if (!match) throw new Error('Informe um tamanho alvo como 300kb ou 1mb.');
+  const units = match[2]?.toLowerCase() || 'kb';
+  const multiplier = units.startsWith('m') ? 1024 ** 2 : units.startsWith('k') ? 1024 : 1;
+  return Math.round(Number(match[1].replace(',', '.')) * multiplier);
 }
 
 if (typeof globalThis.customElements !== 'undefined' && !globalThis.customElements.get('pixlim-compressor')) {
