@@ -178,7 +178,7 @@ function updateModeUI(mode) {
 function updateJpegBgVisibility() {
   const fmt = els.outputFormat.value;
   const item = getSelectedItem();
-  const isJpeg = fmt === 'image/jpeg' || (fmt === 'original' && item?.mimeType === 'image/jpeg');
+  const isJpeg = fmt === 'image/jpeg' || fmt === 'mozjpeg' || (fmt === 'original' && item?.mimeType === 'image/jpeg');
   els.jpegBgField.hidden = !isJpeg;
 }
 

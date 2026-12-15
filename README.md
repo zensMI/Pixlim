@@ -11,14 +11,14 @@ Conversor e compressor de imagens **100% local, gratuito e sem backend**. Tudo r
   - **Por dimensão**: largura/altura máxima ou escala em % (50%, 25%), mantendo proporção e sem nunca ampliar.
   - **Por qualidade**: slider 0–100% com feedback em tempo real.
 - **Presets rápidos**: WhatsApp (200 KB), Site / Blog (300 KB), E-commerce (800 KB), Impressão (2 MB).
-- **Exportação**: WebP, JPEG, PNG, AVIF (com fallback para WebP), PNG-8, BMP, TIFF, ICO, CUR, TGA, QOI, PPM, PGM, PBM, SVG vetorizado e PDF de uma página.
-- **Importação**: JPEG, PNG, WebP, AVIF, GIF (primeiro quadro), BMP, TIFF básico, ICO, CUR, TGA, QOI, PPM, PGM e PBM.
+- **Exportação**: WebP, JPEG, PNG, AVIF (com fallback para WebP), PNG-8, BMP, TIFF, ICO, CUR, TGA, QOI, PPM, PGM, PBM, SVG vetorizado, PDF de uma página, MozJPEG progressivo e JPEG XL.
+- **Importação**: JPEG, PNG, WebP, AVIF, GIF (primeiro quadro), BMP, TIFF básico, ICO, CUR, TGA, QOI, PPM, PGM, PBM e JPEG XL.
 - **Edição**: rotação em quartos de volta, recorte por proporção, escala de cinza, ajustes automáticos de cor, nitidez, redução de ruído, remoção de fundo branco e marca d’água de texto.
 - **Análise local**: paleta dominante, SSIM e PSNR em uma amostra com proporção compatível e download de metadados JSON com SHA-256.
 - **Privacidade**: remoção automática de metadados EXIF/GPS, respeitando orientação antes da limpeza.
 - **Comparador Antes/Depois**: slider arrastável + Zoom 100%.
 - **Lote**: até 20 imagens com até dois processos simultâneos e download em ZIP, TAR ou TAR.GZ offline.
-- **PWA**: instalável e funcional offline após o primeiro carregamento.
+- **PWA**: instalável e funcional offline após o primeiro carregamento. Os codecs WASM ficam disponíveis offline depois do primeiro uso de cada codec.
 
 O catálogo completo da expansão está em [plano-500-features.md](plano-500-features.md).
 

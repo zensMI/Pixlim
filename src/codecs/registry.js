@@ -460,6 +460,10 @@ export class CodecRegistry {
 }
 
 export const codecRegistry = new CodecRegistry();
+if (typeof location !== 'undefined' && ['http:', 'https:'].includes(location.protocol)) {
+  codecRegistry.configure('mozjpeg', { loader: async () => (await import('./wasm-codecs.js')).mozjpeg });
+  codecRegistry.configure('jxl', { loader: async () => (await import('./wasm-codecs.js')).jxl });
+}
 
 /* ============================================================================
  * Smart Compression Helpers (Módulo 2)

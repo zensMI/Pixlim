@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v6';
+const CACHE_NAME = 'pixlim-v8';
 const ASSETS = [
   './',
   './index.html',
@@ -49,6 +49,7 @@ const ASSETS = [
   './src/codecs/tar.js',
   './src/codecs/tga.js',
   './src/codecs/tiff.js',
+  './src/codecs/wasm-codecs.js',
   './src/utils/history.js'
 ];
 
@@ -64,7 +65,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key.startsWith('pixlim-') && key !== CACHE_NAME)
+          .filter((key) => key.startsWith('pixlim-') && key !== CACHE_NAME && key !== 'pixlim-codec-assets-v1')
           .map((key) => caches.delete(key))
       )
     )
@@ -74,7 +75,14 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
-  event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
-  );
+  const vendorPath = new URL('./public/codecs/', self.registration.scope).pathname;
+  const cacheOnDemand = new URL(event.request.url).pathname.startsWith(vendorPath);
+  event.respondWith((async () => {
+    const cache = await caches.open(cacheOnDemand ? 'pixlim-codec-assets-v1' : CACHE_NAME);
+    const cached = await cache.match(event.request);
+    if (cached) return cached;
+    const response = await fetch(event.request);
+    if (cacheOnDemand && response.ok) await cache.put(event.request, response.clone());
+    return response;
+  })());
 });

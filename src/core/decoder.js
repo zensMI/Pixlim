@@ -76,6 +76,7 @@ export async function decodeImage(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let pixels;
     switch (local.id) {
+      case 'jxl': pixels = await codecs.codecRegistry.decode('jxl', bytes); break;
       case 'qoi': pixels = codecs.decodeQOI(bytes); break;
       case 'tga': pixels = codecs.decodeTGA(bytes); break;
       case 'tiff': pixels = await codecs.decodeTIFF(bytes); break;

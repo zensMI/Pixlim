@@ -4,7 +4,7 @@ import { DEFAULT_MAX_DIMENSION } from './resizer.js';
 import { EXTENDED_CODEC_FORMATS, LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
 
 export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
-  ({ wasm, id }) => (!wasm || id === 'tiff') && !['gif', 'apng', 'png32'].includes(id)
+  ({ wasm, id }) => (!wasm || ['tiff', 'mozjpeg', 'jxl'].includes(id)) && !['gif', 'apng', 'png32'].includes(id)
 );
 
 export async function processImage(bitmap, mode, options) {
@@ -58,11 +58,13 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
   }
   const { encodeWithCodec, decodeWithCodec } = await import('../codecs/index.js');
   const maxDimension = codec.id === 'cur' ? 256 : DEFAULT_MAX_DIMENSION;
-  const { codecOptions } = options;
+  const quality = Math.round((options.quality ?? 0.82) * 100);
+  const codecOptions = { quality, ...options.codecOptions };
+  const background = codec.id === 'mozjpeg' ? options.backgroundColor || '#ffffff' : null;
   const iconSizes = codecOptions?.sizes ?? [16, 32, 48, 64, 128, 256];
   let sizes = [...iconSizes];
   let canvas = renderImage(bitmap, Math.min(options.maxW ?? maxDimension, maxDimension),
-    Math.min(options.maxH ?? maxDimension, maxDimension));
+    Math.min(options.maxH ?? maxDimension, maxDimension), background);
   let encoded;
   let attempts = 0;
 
@@ -82,14 +84,14 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
     if (width === 1 && height === 1) break;
 
     const scale = Math.min(0.85, Math.sqrt(options.targetBytes / encoded.bytes.length));
-    canvas = renderImage(bitmap, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
+    canvas = renderImage(bitmap, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), background);
   }
 
   const blob = new Blob([encoded.bytes], { type: encoded.mimeType });
   let previewBlob = blob;
   let { width, height } = canvas;
 
-  if (!['png8', 'svg', 'bmp'].includes(codec.id)) {
+  if (!['png8', 'svg', 'bmp', 'mozjpeg'].includes(codec.id)) {
     if (codec.id !== 'pdf') {
       const decoded = await decodeWithCodec(encoded.bytes, codec.id);
       width = decoded.width;
