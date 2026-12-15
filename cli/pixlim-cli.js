@@ -332,7 +332,7 @@ export function buildOutputPath(inputPath, options) {
 
   let targetExt;
   if (options.format === 'original') {
-    targetExt = ext.toLowerCase();
+    targetExt = options.overwrite && !options.outDir ? ext : ext.toLowerCase();
   } else if (options.format === 'jpeg') {
     targetExt = '.jpg';
   } else {

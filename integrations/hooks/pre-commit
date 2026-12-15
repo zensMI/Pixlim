@@ -17,7 +17,7 @@ while IFS= read -r file; do
   size=$(wc -c < "$file" | tr -d ' ')
   if [ "$size" -gt "$MAX_BYTES" ]; then
     if [ "$AUTO_OPTIMIZE" = "1" ] && [ -f "cli/pixlim-cli.js" ]; then
-      node cli/pixlim-cli.js "$file" --target "${MAX_BYTES}b" --overwrite
+      node cli/pixlim-cli.js "$file" --format original --target "${MAX_BYTES}b" --overwrite
       git add "$file"
     else
       OVERSIZED+=("$file (${size} bytes)")
@@ -30,6 +30,6 @@ if [ "${#OVERSIZED[@]}" -gt 0 ]; then
   for item in "${OVERSIZED[@]}"; do
     echo "  - $item" >&2
   done
-  echo "Execute 'node cli/pixlim-cli.js <arquivo> --target 300kb --overwrite' ou defina PIXLIM_AUTO_OPTIMIZE=1." >&2
+  echo "Execute 'node cli/pixlim-cli.js <arquivo> --format original --target 300kb --overwrite' ou defina PIXLIM_AUTO_OPTIMIZE=1." >&2
   exit 1
 fi

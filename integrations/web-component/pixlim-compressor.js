@@ -3,6 +3,15 @@
  * Widget embeddable para otimização local de imagens no navegador ou abertura do Pixlim.
  */
 
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const BaseHTMLElement = typeof HTMLElement !== 'undefined' ? HTMLElement : class {};
 
 export class PixlimCompressor extends BaseHTMLElement {
@@ -78,6 +87,8 @@ export class PixlimCompressor extends BaseHTMLElement {
   render() {
     if (!this.shadowRoot) return;
     const { label, format, target } = this.config;
+    const safeLabel = escapeHtml(label);
+    const safeMeta = `Formato: ${escapeHtml(format)} · Alvo: ${escapeHtml(target)}`;
     this.shadowRoot.innerHTML = `
       <style>
         :host { display: block; font-family: system-ui, sans-serif; }
@@ -94,13 +105,18 @@ export class PixlimCompressor extends BaseHTMLElement {
         input[type="file"] { display: none; }
       </style>
       <label class="dropzone">
-        <div>${label}</div>
-        <div class="meta">Formato: ${format} · Alvo: ${target}</div>
+        <div class="label-text">${safeLabel}</div>
+        <div class="meta">${safeMeta}</div>
         <input type="file" accept="image/*" />
       </label>
     `;
 
-    const input = this.shadowRoot.querySelector('input[type="file"]');
+    const labelEl = this.shadowRoot.querySelector?.('.label-text');
+    if (labelEl) labelEl.textContent = label;
+    const metaEl = this.shadowRoot.querySelector?.('.meta');
+    if (metaEl) metaEl.textContent = `Formato: ${format} · Alvo: ${target}`;
+
+    const input = this.shadowRoot.querySelector?.('input[type="file"]');
     input?.addEventListener('change', (e) => {
       const file = e.target?.files?.[0];
       if (file) this.compressFile(file);

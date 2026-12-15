@@ -30,7 +30,7 @@ import {
   handleContextMenuClick
 } from '../extension/background.js';
 
-import { PixlimCompressor } from '../integrations/web-component/pixlim-compressor.js';
+import { PixlimCompressor, escapeHtml } from '../integrations/web-component/pixlim-compressor.js';
 import { rewriteMarkdownLinks, optimizeObsidianVault } from '../integrations/obsidian/optimize-vault-images.mjs';
 import { buildPictureMarkup, generateResponsiveAssets } from '../integrations/astro/optimize-assets.mjs';
 
@@ -238,14 +238,25 @@ describe('integrations', () => {
     const dockerfile = await fs.readFile(path.resolve('integrations/docker/Dockerfile'), 'utf8');
     assert.match(dockerfile, /^FROM nginx:alpine/m);
 
+    const preCommit = await fs.readFile(path.resolve('integrations/hooks/pre-commit'), 'utf8');
+    assert.match(preCommit, /--format original/);
     await execFileAsync('bash', ['-n', path.resolve('integrations/hooks/pre-commit')]);
   });
 
-  it('exposes <pixlim-compressor> Web Component class with attributes', () => {
+  it('exposes <pixlim-compressor> Web Component class with escaped attributes', () => {
     assert.ok(PixlimCompressor.observedAttributes.includes('target'));
     assert.ok(PixlimCompressor.observedAttributes.includes('format'));
+    assert.equal(escapeHtml('<img src=x onerror="alert(1)">'), '&lt;img src=x onerror=&quot;alert(1)&quot;&gt;');
+
     const instance = new PixlimCompressor();
     assert.equal(instance.config.format, 'image/webp');
+
+    const fakeShadow = { innerHTML: '', querySelector: () => null };
+    instance.shadowRoot = fakeShadow;
+    instance.getAttribute = (k) => (k === 'label' ? '<script>alert(1)</script>' : null);
+    instance.render();
+    assert.equal(fakeShadow.innerHTML.includes('<script>'), false);
+    assert.equal(fakeShadow.innerHTML.includes('&lt;script&gt;'), true);
   });
 
   it('runs Obsidian and Astro helper scripts cleanly', async () => {

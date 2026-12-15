@@ -35,7 +35,7 @@ jobs:
             --recursive \
             --preset web \
             --target 300kb \
-            --format webp \
+            --format original \
             --overwrite \
             --json > pixlim-report.json
 
