@@ -598,6 +598,21 @@ describe('TIFF codec & Lazy WASM Adapter Registry', () => {
   });
 });
 
+describe('animation playback regressions', () => {
+  it('clears opaque GIF frames before rendering transparent frames and plays once without a loop extension', () => {
+    const opaque = createSampleImage(3, 2, false);
+    const transparent = createSampleImage(3, 2);
+    const animation = encodeAnimatedGIF([opaque, transparent], { loop: null });
+    const decoded = decodeAnimatedGIF(animation);
+
+    assert.equal(decoded.loop, null);
+    assert.equal(decoded.frames.length, 2);
+    assert.equal(decoded.frames[0].data[3], 255);
+    assert.equal(decoded.frames[1].data[3], 0);
+    assert.throws(() => decodeAnimatedGIF(animation, { maxFrames: 1 }), /limite/);
+  });
+});
+
 describe('browser codec routing', () => {
   it('encodes CUR when pixel fields are inherited getters, as on ImageData', async () => {
     class ImageDataLike {

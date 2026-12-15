@@ -4,6 +4,7 @@
  * Pure ES Module, zero external dependencies.
  */
 
+import { checkedPixelCount } from './raster-limits.js';
 import { createZipBlob } from '../core/zip.js';
 import {
   quantizeImageData,
@@ -212,7 +213,7 @@ export function encodeAnimatedGIF(
   push(header);
 
   // Netscape 2.0 Application Extension for looping animations
-  if (frames.length > 1) {
+  if (frames.length > 1 && loop !== null) {
     const netscape = new Uint8Array([
       0x21, 0xff, 0x0b,
       ...textEncoder.encode('NETSCAPE2.0'),
@@ -224,7 +225,15 @@ export function encodeAnimatedGIF(
   }
 
   for (const frame of frames) {
-    const q = quantizeImageData(frame, { maxColors, dither });
+    const pixels = new Uint8ClampedArray(frame.data);
+    for (let i = 3; i < pixels.length; i += 4) pixels[i] = pixels[i] < 128 ? 0 : 255;
+    const q = quantizeImageData({ width: frame.width, height: frame.height, data: pixels }, {
+      maxColors: frames.length > 1 ? Math.min(maxColors, 255) : maxColors, dither
+    });
+    if (frames.length > 1 && q.palette[0][3] !== 0) {
+      q.palette.unshift([0, 0, 0, 0]);
+      for (let i = 0; i < q.indices.length; i++) q.indices[i]++;
+    }
     const palLen = q.palette.length;
     let tableBits = 1;
     while ((1 << tableBits) < palLen && tableBits < 8) tableBits++;
@@ -232,11 +241,11 @@ export function encodeAnimatedGIF(
     const minCodeSize = Math.max(2, tableBits);
 
     const hasTransparent = q.palette[0][3] === 0;
-    const frameDelayCs = Math.max(1, Math.round((frame.delayMs ?? delayMs) / 10));
+    const frameDelayCs = Math.min(65535, Math.max(1, Math.round((frame.delayMs ?? delayMs) / 10)));
 
     // Graphic Control Extension (8 bytes)
-    // Disposal 2 (restore to background) if transparent, else 1 (do not dispose)
-    const disposal = hasTransparent ? 2 : 1;
+    // Each frame covers the entire screen. Clear it before presenting the next one.
+    const disposal = 2;
     const packedGce = (disposal << 2) | (hasTransparent ? 1 : 0);
     const gce = new Uint8Array([
       0x21, 0xf9, 0x04,
@@ -297,7 +306,7 @@ export function encodeAnimatedGIF(
  * @param {Uint8Array} bytes
  * @returns {{ width: number, height: number, loop: number, frames: Array<{ width: number, height: number, delayMs: number, disposal: number, data: Uint8ClampedArray }> }}
  */
-export function decodeAnimatedGIF(bytes) {
+export function decodeAnimatedGIF(bytes, { maxPixels = 48_000_000, maxFrames = 1000 } = {}) {
   if (bytes.length < 13 || textDecoder.decode(bytes.subarray(0, 3)) !== 'GIF') {
     throw new Error('decodeAnimatedGIF: invalid GIF signature');
   }
@@ -333,12 +342,13 @@ export function decodeAnimatedGIF(bytes) {
     return merged;
   };
 
-  let loop = 1;
+  let loop = null;
   let gceDelayMs = 100;
   let gceDisposal = 0;
   let gceTransIdx = -1;
 
-  const canvas = new Uint8ClampedArray(width * height * 4);
+  const framePixels = checkedPixelCount(width, height, maxPixels);
+  const canvas = new Uint8ClampedArray(framePixels * 4);
   const frames = [];
 
   while (pos < bytes.length) {
@@ -388,6 +398,10 @@ export function decodeAnimatedGIF(bytes) {
         pos += lctSize * 3;
       }
 
+      if (!palette || left + fw > width || top + fh > height || frames.length >= maxFrames || (frames.length + 1) * framePixels > maxPixels) {
+        throw new Error('GIF inválido ou acima do limite de quadros decodificados.');
+      }
+      checkedPixelCount(fw, fh, framePixels);
       const minCodeSize = bytes[pos++];
       const lzwBytes = readSubBlocks();
       const indices = lzwDecode(lzwBytes, minCodeSize, fw * fh);
@@ -508,8 +522,9 @@ export async function encodeAPNG(
     fv.setUint32(8, f.height, false);
     fv.setUint32(12, 0, false); // x_offset
     fv.setUint32(16, 0, false); // y_offset
-    fv.setUint16(20, fDelay, false); // delay_num
-    fv.setUint16(22, 1000, false);   // delay_den (ms)
+    const denominator = fDelay <= 65535 ? 1000 : fDelay <= 655350 ? 100 : 1;
+    fv.setUint16(20, Math.min(65535, Math.round(fDelay * denominator / 1000)), false);
+    fv.setUint16(22, denominator, false);
     fctl[24] = 1; // APNG_DISPOSE_OP_BACKGROUND
     fctl[25] = 0; // APNG_BLEND_OP_SOURCE
     chunks.push(makePngChunk('fcTL', fctl));
@@ -551,7 +566,7 @@ export async function encodeAPNG(
  * @param {Uint8Array} bytes
  * @returns {Promise<{ width: number, height: number, plays: number, isAnimated: boolean, frames: Array<{ width: number, height: number, xOffset: number, yOffset: number, delayMs: number, pngBytes: Uint8Array, data: Uint8ClampedArray }> }>}
  */
-export async function decodeAPNG(bytes) {
+export async function decodeAPNG(bytes, { decodePixels = true } = {}) {
   const chunks = readPngChunks(bytes);
   const ihdr = chunks.find((c) => c.type === 'IHDR');
   if (!ihdr) throw new Error('decodeAPNG: missing IHDR');
@@ -562,7 +577,7 @@ export async function decodeAPNG(bytes) {
 
   const actl = chunks.find((c) => c.type === 'acTL');
   if (!actl) {
-    const decoded = await decodePNG(bytes);
+    const decoded = decodePixels ? await decodePNG(bytes) : null;
     return {
       width,
       height,
@@ -576,7 +591,7 @@ export async function decodeAPNG(bytes) {
           yOffset: 0,
           delayMs: 0,
           pngBytes: bytes,
-          data: decoded.data
+          data: decoded?.data
         }
       ]
     };
@@ -600,7 +615,10 @@ export async function decodeAPNG(bytes) {
       const delayNum = fv.getUint16(20, false);
       const delayDen = fv.getUint16(22, false) || 100;
       const delayMs = Math.round((delayNum / delayDen) * 1000);
-      current = { width: fw, height: fh, xOffset, yOffset, delayMs, dataParts: [] };
+      current = {
+        width: fw, height: fh, xOffset, yOffset, delayMs,
+        dispose: c.data[24], blend: c.data[25] === 1, dataParts: []
+      };
     } else if (c.type === 'IDAT' && current) {
       current.dataParts.push(c.data);
     } else if (c.type === 'fdAT' && current) {
@@ -630,7 +648,7 @@ export async function decodeAPNG(bytes) {
       pngBytes.set(fc, off);
       off += fc.length;
     }
-    const decoded = await decodePNG(pngBytes);
+    const decoded = decodePixels ? await decodePNG(pngBytes) : null;
     frames.push({
       width: rf.width,
       height: rf.height,
@@ -638,7 +656,9 @@ export async function decodeAPNG(bytes) {
       yOffset: rf.yOffset,
       delayMs: rf.delayMs,
       pngBytes,
-      data: decoded.data
+      dispose: rf.dispose,
+      blend: rf.blend,
+      data: decoded?.data
     });
   }
 
@@ -710,6 +730,7 @@ export function parseWebPContainer(bytes) {
   while (pos + 8 <= bytes.length) {
     const fourcc = textDecoder.decode(bytes.subarray(pos, pos + 4));
     const size = view.getUint32(pos + 4, true);
+    if (size > bytes.length - pos - 8) throw new Error('Bloco WebP incompleto.');
     const payload = bytes.subarray(pos + 8, pos + 8 + size);
     chunks.push({ fourcc, size, payload });
 
@@ -733,7 +754,17 @@ export function parseWebPContainer(bytes) {
       const dispose = frameFlags & 0x01;
       const blend = (frameFlags & 0x02) === 0;
       const subData = payload.subarray(16);
-      const frameWebpBytes = wrapSingleFrameWebP([subData]);
+      const firstChunk = textDecoder.decode(subData.subarray(0, 4));
+      let frameWebpBytes;
+      if (firstChunk === 'ALPH') {
+        const extended = new Uint8Array(10);
+        extended[0] = 0x10;
+        writeUint24LE(extended, 4, fw - 1);
+        writeUint24LE(extended, 7, fh - 1);
+        frameWebpBytes = wrapSingleFrameWebP([makeRiffChunk('VP8X', extended), subData]);
+      } else {
+        frameWebpBytes = wrapSingleFrameWebP([subData]);
+      }
       frames.push({
         x,
         y,

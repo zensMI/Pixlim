@@ -1,6 +1,7 @@
 import { canvasToBlob, renderImage } from './core/compressor.js';
-import { decodeImage, validateImageFile } from './core/decoder.js';
+import { decodeImage, validateImageFile, VIDEO_INPUT_TYPES } from './core/decoder.js';
 import { calcPercentSize, DEFAULT_MAX_DIMENSION } from './core/resizer.js';
+import { ANIMATION_OUTPUTS } from './codecs/formats.js';
 import { ADDITIONAL_OUTPUTS } from './core/process-image.js';
 import { formatLabel } from './core/converter.js';
 import { runCompressionJob, runWithConcurrency } from './core/worker-client.js';
@@ -103,7 +104,11 @@ function getSelectedItem() {
 }
 
 function readOptions(item) {
-  const requestedFormat = els.outputFormat.value;
+  let requestedFormat = els.outputFormat.value;
+  if (requestedFormat === 'original') {
+    if (item.mimeType === 'image/gif') requestedFormat = 'gif';
+    if (VIDEO_INPUT_TYPES.has(item.mimeType)) requestedFormat = 'webp-animation';
+  }
   const rotation = Number(els.rotation.value);
   const steps = [];
   if (els.cropRatio.value) steps.push({ op: 'cropToAspectRatio', ratio: els.cropRatio.value });
@@ -200,7 +205,7 @@ function renderSelectedItem() {
     els.statOutputMeta.textContent = `${item.outputWidth}×${item.outputHeight} • ${formatLabel(item.outputFormat)}`;
     els.statSavings.textContent = `${sign}${Math.abs(savings).toFixed(1)}%`;
     els.statQualityInfo.textContent =
-      item.codecId
+      item.frameCount ? `${item.frameCount} quadro(s)` : item.codecId
         ? ADDITIONAL_OUTPUTS.find(({ id }) => id === item.codecId).label
         : item.outputFormat === 'image/png'
         ? 'Sem perda (lossless)'
@@ -299,8 +304,23 @@ async function compressSingleItem(item, { mode, options }) {
   item.status = 'processing';
 
   try {
-    const { bitmap } = await decodeImage(item.file);
-    const result = await runCompressionJob(bitmap, mode, options);
+    const isAnimation = ANIMATION_OUTPUTS.has(options.requestedFormat);
+    const hasAnimationSource = isAnimation && ['image/gif', 'image/png', 'image/apng', 'image/webp'].includes(item.mimeType);
+    const isVideo = VIDEO_INPUT_TYPES.has(item.mimeType);
+    let capturedFrames;
+    if (isVideo && isAnimation) {
+      const { captureVideoFrames } = await import('./ui/video-input.js');
+      capturedFrames = await captureVideoFrames(item.file, options);
+    }
+    const bitmap = hasAnimationSource || capturedFrames ? null :
+      (await decodeImage(isVideo ? item.originalPreview : item.file)).bitmap;
+    const result = await runCompressionJob(bitmap, mode, {
+      ...options,
+      originalType: isVideo && !isAnimation ? 'image/png' : options.originalType,
+      animationFile: hasAnimationSource ? item.file : undefined,
+      capturedFrames,
+      poster: capturedFrames ? item.originalPreview : undefined
+    });
 
     if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
     item.outputBlob = result.blob;
@@ -311,7 +331,8 @@ async function compressSingleItem(item, { mode, options }) {
     item.outputFormat = result.format;
     item.quality = result.quality;
     item.codecId = result.codecId;
-    item.targetMissed = mode === 'target' && result.size > options.targetBytes;
+    item.frameCount = result.frameCount;
+    item.targetMissed = result.format !== 'application/zip' && mode === 'target' && result.size > options.targetBytes;
     item.status = 'done';
 
     if (result.fallbackUsed) {
@@ -406,15 +427,20 @@ async function handleIncomingFiles(files) {
     let width = 0;
     let height = 0;
     try {
-      const decoded = await decodeImage(file);
-      try {
-        width = decoded.width;
-        height = decoded.height;
-        if (decoded.needsPreview) {
-          preview = await canvasToBlob(renderImage(decoded.bitmap, 1024, 1024), 'image/png');
+      if (VIDEO_INPUT_TYPES.has(mimeType)) {
+        const { captureVideoPoster } = await import('./ui/video-input.js');
+        ({ width, height, preview } = await captureVideoPoster(file));
+      } else {
+        const decoded = await decodeImage(file);
+        try {
+          width = decoded.width;
+          height = decoded.height;
+          if (decoded.needsPreview) {
+            preview = await canvasToBlob(renderImage(decoded.bitmap, 1024, 1024), 'image/png');
+          }
+        } finally {
+          decoded.bitmap.close();
         }
-      } finally {
-        decoded.bitmap.close();
       }
     } catch {
       // Fallback dimensions if decode fails early
@@ -439,6 +465,10 @@ async function handleIncomingFiles(files) {
     });
   }
 
+  if (state.items.some(({ mimeType }) => VIDEO_INPUT_TYPES.has(mimeType)) &&
+      !ANIMATION_OUTPUTS.has(els.outputFormat.value)) {
+    els.outputFormat.value = 'webp-animation';
+  }
   els.dropzone.classList.add('is-compact');
   els.workspace.hidden = false;
   comparator.resetZoom();

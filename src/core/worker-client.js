@@ -49,7 +49,8 @@ export async function runCompressionJob(bitmap, mode, options) {
     const id = ++jobCounter;
     return new Promise((resolve, reject) => {
       const worker = getWorker();
-      worker.postMessage({ id, bitmap, mode, options }, [bitmap]);
+      const transfer = bitmap ? [bitmap] : (options.capturedFrames?.frames.map(({ data }) => data.buffer) ?? []);
+      worker.postMessage({ id, bitmap, mode, options }, transfer);
       pendingJobs.set(id, { resolve, reject });
     });
   }

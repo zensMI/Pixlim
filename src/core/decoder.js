@@ -8,6 +8,8 @@ function localRasterFormat(file) {
     ext === extension || mimeType === file.type || (id === 'tiff' && extension === 'tif'));
 }
 
+export const VIDEO_INPUT_TYPES = new Set(['video/mp4', 'video/webm']);
+
 export const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 
 /**
@@ -33,14 +35,17 @@ export function validateImageFile(file) {
   let mimeType = local?.mimeType ?? file.type;
   if (!mimeType) {
     if (name.endsWith('.jpg') || name.endsWith('.jpeg')) mimeType = 'image/jpeg';
+    else if (name.endsWith('.apng')) mimeType = 'image/apng';
     else if (name.endsWith('.png')) mimeType = 'image/png';
     else if (name.endsWith('.webp')) mimeType = 'image/webp';
     else if (name.endsWith('.avif')) mimeType = 'image/avif';
     else if (name.endsWith('.gif')) mimeType = 'image/gif';
     else if (name.endsWith('.bmp')) mimeType = 'image/bmp';
+    else if (name.endsWith('.mp4')) mimeType = 'video/mp4';
+    else if (name.endsWith('.webm')) mimeType = 'video/webm';
   }
 
-  if (!local && !SUPPORTED_INPUT_TYPES.has(mimeType)) {
+  if (!local && !SUPPORTED_INPUT_TYPES.has(mimeType) && !VIDEO_INPUT_TYPES.has(mimeType)) {
     return {
       valid: false,
       error: `${file.name}: formato não suportado (${mimeType || 'desconhecido'}).`,
@@ -58,7 +63,7 @@ export function validateImageFile(file) {
 
   const warning =
     mimeType === 'image/gif'
-      ? `${file.name}: GIFs animados terão apenas o 1º frame preservado na v1.`
+      ? `${file.name}: Saídas estáticas preservam apenas o 1º frame. Escolha uma saída animada para manter todos.`
       : undefined;
 
   return { valid: true, warning, mimeType };

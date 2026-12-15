@@ -18,9 +18,13 @@ export const EXTENDED_CODEC_FORMATS = [
   { id: 'pbm', mimeType: 'image/x-portable-bitmap', ext: 'pbm', label: 'PBM (Netpbm 1-bit)' },
   { id: 'gif', mimeType: 'image/gif', ext: 'gif', label: 'GIF Animado' },
   { id: 'apng', mimeType: 'image/apng', ext: 'png', label: 'APNG (PNG Animado)' },
+  { id: 'webp-animation', mimeType: 'image/webp', ext: 'webp', label: 'WebP animado' },
+  { id: 'animation-frames', mimeType: 'application/zip', ext: 'zip', label: 'Quadros da animação (ZIP)' },
   { id: 'svg', mimeType: 'image/svg+xml', ext: 'svg', label: 'SVG (Vetorizado)' },
   { id: 'pdf', mimeType: 'application/pdf', ext: 'pdf', label: 'PDF (Documento)' }
 ];
 
 const LOCAL_RASTER_IDS = ['jxl', 'qoi', 'tga', 'tiff', 'ico', 'cur', 'ppm', 'pgm', 'pbm'];
 export const LOCAL_RASTER_FORMATS = EXTENDED_CODEC_FORMATS.filter(({ id }) => LOCAL_RASTER_IDS.includes(id));
+
+export const ANIMATION_OUTPUTS = new Set(['gif', 'apng', 'webp-animation', 'animation-frames']);

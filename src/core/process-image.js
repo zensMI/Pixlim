@@ -1,13 +1,17 @@
 import { canvasToBlob, compressImage, compressToTarget, renderImage } from './compressor.js';
 import { detectAvifSupport, resolveOutputFormat } from './converter.js';
 import { DEFAULT_MAX_DIMENSION } from './resizer.js';
-import { EXTENDED_CODEC_FORMATS, LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
+import { ANIMATION_OUTPUTS, EXTENDED_CODEC_FORMATS, LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
 
 export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
-  ({ wasm, id }) => (!wasm || ['tiff', 'mozjpeg', 'jxl'].includes(id)) && !['gif', 'apng', 'png32'].includes(id)
+  ({ wasm, id }) => (!wasm || ['tiff', 'mozjpeg', 'jxl'].includes(id)) && id !== 'png32'
 );
 
 export async function processImage(bitmap, mode, options) {
+  if (ANIMATION_OUTPUTS.has(options.requestedFormat)) {
+    const { processAnimation } = await import('./animation-job.js');
+    return processAnimation(bitmap, mode, options, editSource);
+  }
   const source = options.rotation || options.steps?.length ? await editSource(bitmap, options) : bitmap;
   const originalCodec = options.requestedFormat === 'original'
     ? LOCAL_RASTER_FORMATS.find(({ mimeType }) => mimeType === options.originalType)

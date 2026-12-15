@@ -1,6 +1,7 @@
 export const SUPPORTED_INPUT_TYPES = new Set([
   'image/jpeg',
   'image/png',
+  'image/apng',
   'image/webp',
   'image/avif',
   'image/gif',
@@ -68,6 +69,8 @@ export function resolveOutputFormat(requestedFormat, originalType, avifSupported
     target = 'image/webp';
   }
 
+  if (target === 'image/apng') target = 'image/png';
+
   if (target === 'image/avif' && !avifSupported) {
     return { format: 'image/webp', fallbackUsed: true };
   }
@@ -84,10 +87,14 @@ export function formatLabel(mimeType) {
   const map = {
     'image/jpeg': 'JPEG',
     'image/png': 'PNG',
+    'image/apng': 'APNG',
+    'application/zip': 'ZIP',
     'image/webp': 'WebP',
     'image/avif': 'AVIF',
     'image/gif': 'GIF',
-    'image/bmp': 'BMP'
+    'image/bmp': 'BMP',
+    'video/mp4': 'MP4',
+    'video/webm': 'WebM (vídeo)'
   };
   return map[mimeType] || mimeType?.replace('image/', '').toUpperCase() || 'IMG';
 }

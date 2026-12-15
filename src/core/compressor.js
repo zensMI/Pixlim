@@ -6,7 +6,7 @@ import { calcSize, DEFAULT_MAX_DIMENSION } from './resizer.js';
  * @param {number} h
  * @returns {OffscreenCanvas | HTMLCanvasElement}
  */
-function createCanvas(w, h) {
+export function createCanvas(w, h) {
   if (typeof OffscreenCanvas !== 'undefined') {
     return new OffscreenCanvas(w, h);
   }
