@@ -7,6 +7,7 @@ import { formatLabel } from './core/converter.js';
 import { runCompressionJob, runDecodeJob, runWithConcurrency } from './core/worker-client.js';
 import { createZipBlob } from './core/zip.js';
 import { bindImageAnalysis } from './ui/image-analysis.js';
+import { bindPlatformPresets } from './ui/platform-presets.js';
 import { initDropzone } from './ui/dropzone.js';
 import { createComparator } from './ui/comparator.js';
 import { showToast } from './ui/toast.js';
@@ -33,6 +34,8 @@ const els = {
   panelTarget: document.getElementById('panel-target'),
   panelDimension: document.getElementById('panel-dimension'),
   panelQuality: document.getElementById('panel-quality'),
+  panelPreset: document.getElementById('panel-preset'),
+  outputFormatField: document.getElementById('output-format-field'),
   targetSize: document.getElementById('target-size'),
   targetUnit: document.getElementById('target-unit'),
   targetPriority: document.getElementById('target-priority'),
@@ -97,6 +100,10 @@ const imageAnalysis = bindImageAnalysis({
   getItem: getSelectedItem
 });
 
+const selectedPlatformPreset = bindPlatformPresets(els.panelPreset, () => {
+  if (state.mode === 'preset') scheduleAutoRecompress();
+});
+
 function revokeItemUrls(item) {
   if (item.originalUrl) URL.revokeObjectURL(item.originalUrl);
   if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
@@ -119,6 +126,11 @@ function readOptions(item) {
   if (els.watermark.value.trim()) steps.push({ op: 'watermarkText', text: els.watermark.value.trim() });
   const edits = { rotation, steps, effort: Number(els.effort.value) };
   const backgroundColor = els.jpegBgColor.value || '#ffffff';
+
+  if (state.mode === 'preset') {
+    const preset = selectedPlatformPreset();
+    return { mode: 'preset', options: { preset, originalType: item.mimeType, ...edits } };
+  }
 
   if (state.mode === 'target') {
     const val = Number(els.targetSize.value) || 300;
@@ -177,18 +189,23 @@ function updateModeUI(mode) {
     const active = btn.dataset.mode === mode;
     btn.classList.toggle('is-active', active);
     btn.setAttribute('aria-selected', String(active));
+    btn.tabIndex = active ? 0 : -1;
   });
   els.panelTarget.hidden = mode !== 'target';
   els.panelDimension.hidden = mode !== 'dimension';
   els.panelQuality.hidden = mode !== 'quality';
+  els.panelPreset.hidden = mode !== 'preset';
+  els.outputFormatField.hidden = mode === 'preset';
+  updateJpegBgVisibility();
+  if (mode === 'preset') scheduleAutoRecompress();
 }
 
 function updateJpegBgVisibility() {
   const fmt = els.outputFormat.value;
   const item = getSelectedItem();
   const isJpeg = fmt === 'image/jpeg' || fmt === 'mozjpeg' || (fmt === 'original' && item?.mimeType === 'image/jpeg');
-  els.jpegBgField.hidden = !isJpeg;
-  els.effortField.hidden = !['avif-wasm', 'avif-lossless', 'webp-lossless', 'jxl'].includes(fmt);
+  els.jpegBgField.hidden = state.mode === 'preset' || !isJpeg;
+  els.effortField.hidden = state.mode === 'preset' || !['avif-wasm', 'avif-lossless', 'webp-lossless', 'jxl'].includes(fmt);
 }
 
 function renderSelectedItem() {
@@ -209,7 +226,7 @@ function renderSelectedItem() {
     els.statOutputMeta.textContent = `${item.outputWidth}×${item.outputHeight} • ${formatLabel(item.outputFormat)}`;
     els.statSavings.textContent = `${sign}${Math.abs(savings).toFixed(1)}%`;
     els.statQualityInfo.textContent =
-      item.frameCount ? `${item.frameCount} quadro(s)` : item.codecId
+      item.entryCount ? `${item.entryCount} arquivos` : item.dpi ? `${item.dpi} DPI` : item.frameCount ? `${item.frameCount} quadro(s)` : item.codecId
         ? ADDITIONAL_OUTPUTS.find(({ id }) => id === item.codecId).label
         : item.outputFormat === 'image/png'
         ? 'Sem perda (lossless)'
@@ -337,7 +354,10 @@ async function compressSingleItem(item, { mode, options }) {
     item.quality = result.quality;
     item.codecId = result.codecId;
     item.frameCount = result.frameCount;
-    item.targetMissed = result.format !== 'application/zip' && mode === 'target' && result.size > options.targetBytes;
+    item.entryCount = result.entryCount;
+    item.dpi = result.dpi;
+    const targetBytes = options.preset?.maxBytes ?? options.targetBytes;
+    item.targetMissed = result.format !== 'application/zip' && Boolean(targetBytes && result.size > targetBytes);
     item.status = 'done';
 
     if (result.fallbackUsed) {
@@ -536,8 +556,22 @@ initDropzone({
   onFiles: handleIncomingFiles
 });
 
-els.tabBtns.forEach((btn) => {
+els.tabBtns.forEach((btn, index) => {
+  btn.tabIndex = btn.dataset.mode === state.mode ? 0 : -1;
   btn.addEventListener('click', () => updateModeUI(btn.dataset.mode));
+  btn.addEventListener('keydown', (event) => {
+    const last = els.tabBtns.length - 1;
+    const destinations = {
+      ArrowLeft: index > 0 ? index - 1 : last,
+      ArrowRight: index < last ? index + 1 : 0,
+      Home: 0, End: last
+    };
+    if (!Object.hasOwn(destinations, event.key)) return;
+    event.preventDefault();
+    const next = els.tabBtns[destinations[event.key]];
+    updateModeUI(next.dataset.mode);
+    next.focus();
+  });
 });
 
 els.presetKbBtns.forEach((btn) => {

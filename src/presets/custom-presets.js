@@ -39,8 +39,12 @@ export function validateCustomPreset(input) {
 
   const width = input.width == null ? null : Math.max(1, Math.round(Number(input.width)));
   const height = input.height == null ? null : Math.max(1, Math.round(Number(input.height)));
-  if (width !== null && Number.isNaN(width)) throw new Error('Largura inválida.');
-  if (height !== null && Number.isNaN(height)) throw new Error('Altura inválida.');
+  if (width !== null && (!Number.isFinite(width) || width > 8192)) throw new Error('Largura inválida.');
+  if (height !== null && (!Number.isFinite(height) || height > 8192)) throw new Error('Altura inválida.');
+
+  if (width && height && width * height > 16_777_216) {
+    throw new Error('O preset deve ter até 16,8 megapixels.');
+  }
 
   const maxBytes =
     input.maxBytes == null || input.maxBytes === ''
@@ -48,6 +52,9 @@ export function validateCustomPreset(input) {
       : Math.max(1024, Math.round(Number(input.maxBytes)));
   const quality =
     input.quality == null ? 0.85 : Math.min(1, Math.max(0.05, Number(input.quality)));
+
+  if (maxBytes !== null && !Number.isFinite(maxBytes)) throw new Error('Tamanho máximo inválido.');
+  if (!Number.isFinite(quality)) throw new Error('Qualidade inválida.');
 
   return {
     id,

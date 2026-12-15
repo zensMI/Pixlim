@@ -343,8 +343,8 @@ body {
 
 .tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
   background: var(--bg);
   padding: 4px;
   border-radius: var(--radius-sm);
@@ -355,7 +355,7 @@ body {
   background: transparent;
   color: var(--muted);
   border: none;
-  padding: 8px 10px;
+  padding: 8px 4px;
   border-radius: 8px;
   font-size: 0.85rem;
   font-weight: 600;
@@ -678,4 +678,19 @@ body {
   height: 1em;
   border: 1px solid var(--border);
   border-radius: .2em;
+}
+
+#custom-preset-form .field-row > label {
+  flex: 1;
+  min-width: 0;
+}
+
+#panel-preset details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#panel-preset form,
+#panel-preset input[type="file"] {
+  margin-block: .5rem;
 }

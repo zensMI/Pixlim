@@ -8,6 +8,8 @@ export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
 );
 
 export async function processImage(bitmap, mode, options) {
+  if (options.preset) return processPreset(bitmap, options);
+
   if (ANIMATION_OUTPUTS.has(options.requestedFormat)) {
     const { processAnimation } = await import('./animation-job.js');
     return processAnimation(bitmap, mode, options, editSource);
@@ -50,6 +52,27 @@ export async function processImage(bitmap, mode, options) {
     attempts: result.attempts || 1,
     resizedDown: Boolean(result.resizedDown)
   };
+}
+
+async function processPreset(bitmap, options) {
+  const { exportPresetPack, fitPresetImage, setPrintDensity } = await import('./preset-image.js');
+  const { preset, rotation, steps } = options;
+  const source = rotation || steps?.length ? await editSource(bitmap, options) : bitmap;
+  if (preset.pack) return exportPresetPack(source, preset);
+  const fitted = fitPresetImage(source, preset);
+  const result = await processImage(fitted, preset.maxBytes ? 'target' : 'quality', {
+    requestedFormat: preset.progressive ? 'mozjpeg' : preset.format === 'pdf' ? 'pdf' : `image/${preset.format}`,
+    maxW: fitted.width,
+    maxH: fitted.height,
+    quality: preset.quality,
+    maxQuality: preset.quality,
+    targetBytes: preset.maxBytes,
+    preserveDimensions: preset.fit !== 'max',
+    minQuality: 0.05,
+    backgroundColor: preset.background === 'transparent' ? undefined : preset.background ?? undefined
+  });
+  const blob = await setPrintDensity(result.blob, preset.dpi);
+  return { ...result, blob, size: blob.size, dpi: preset.dpi };
 }
 
 async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH }) {
@@ -100,7 +123,7 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
       quality = Math.max(minQuality, quality - 15);
       continue;
     }
-    if (width === 1 && height === 1) break;
+    if (options.preserveDimensions || (width === 1 && height === 1)) break;
     quality = startingQuality;
 
     const scale = Math.min(0.85, Math.sqrt(options.targetBytes / encoded.bytes.length));

@@ -1,3 +1,4 @@
+import { setPrintDensity } from '../src/core/preset-image.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -156,8 +157,29 @@ describe('compressor binary search', () => {
       assert.ok(png.width < panorama.width);
       assert.ok(png.height <= panorama.height);
       assert.equal(png.quality, 1);
+
+      const fixed = await compressToTarget(fakeBitmap, {
+        targetBytes: 10, format: 'image/webp', maxW: 1920, maxH: 1920,
+        maxQuality: 0.65, minQuality: 0.1, preserveDimensions: true
+      });
+      assert.equal(fixed.width, 1920);
+      assert.equal(fixed.height, 1440);
+      assert.equal(fixed.quality, 0.1);
+      assert.ok(fixed.blob.size > 10);
     } finally {
       globalThis.OffscreenCanvas = originalOffscreen;
     }
   });
+});
+
+
+it('writes JPEG print density without adding or retaining conflicting JFIF headers', async () => {
+  const raw = new Blob([Uint8Array.of(0xff, 0xd8, 0xff, 0xd9)], { type: 'image/jpeg' });
+  const output = await setPrintDensity(raw, 300);
+  const bytes = new Uint8Array(await output.arrayBuffer());
+  assert.deepEqual(bytes.subarray(13, 18), Uint8Array.of(1, 1, 44, 1, 44));
+  assert.deepEqual(bytes.subarray(-2), Uint8Array.of(0xff, 0xd9));
+  const updated = await setPrintDensity(output, 150);
+  assert.equal(updated.size, output.size);
+  assert.deepEqual(new Uint8Array(await updated.arrayBuffer()).subarray(13, 18), Uint8Array.of(1, 0, 150, 0, 150));
 });

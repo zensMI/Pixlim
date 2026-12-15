@@ -34,7 +34,7 @@ export async function captureVideoFrames(file, { maxW = 720, maxH = 720, fps = 1
       }
       ctx.drawImage(video, 0, 0, width, height);
       const { data } = ctx.getImageData(0, 0, width, height);
-      const delayMs = Math.round(1000 * Math.min(period, video.duration - time));
+      const delayMs = Math.round(1000 * Math.min(time + period, video.duration)) - Math.round(1000 * time);
       frames.push({ width, height, data, delayMs });
     }
     return { frames, plays: 0 };

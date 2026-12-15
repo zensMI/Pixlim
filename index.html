@@ -112,19 +112,22 @@
         <aside class="card controls">
           <h2 class="section-title">Modo de compressão</h2>
           <div class="tabs" role="tablist" aria-label="Modo de compressão">
-            <button type="button" class="tab-btn is-active" data-mode="target" role="tab" aria-selected="true">
+            <button type="button" class="tab-btn is-active" id="tab-target" data-mode="target" role="tab" aria-controls="panel-target" aria-selected="true">
               Tamanho alvo
             </button>
-            <button type="button" class="tab-btn" data-mode="dimension" role="tab" aria-selected="false">
+            <button type="button" class="tab-btn" id="tab-dimension" data-mode="dimension" role="tab" aria-controls="panel-dimension" aria-selected="false">
               Dimensão
             </button>
-            <button type="button" class="tab-btn" data-mode="quality" role="tab" aria-selected="false">
+            <button type="button" class="tab-btn" id="tab-quality" data-mode="quality" role="tab" aria-controls="panel-quality" aria-selected="false">
               Qualidade
+            </button>
+            <button type="button" class="tab-btn" id="tab-preset" data-mode="preset" role="tab" aria-controls="panel-preset" aria-selected="false">
+              Preset
             </button>
           </div>
 
           <!-- Target size controls -->
-          <div id="panel-target" class="field">
+          <div id="panel-target" class="field" role="tabpanel" aria-labelledby="tab-target">
             <label for="target-size">Tamanho máximo desejado</label>
             <div class="field-row">
               <input id="target-size" class="input" type="number" min="10" max="20000" value="300" />
@@ -148,7 +151,7 @@
           </div>
 
           <!-- Dimension controls -->
-          <div id="panel-dimension" class="field" hidden>
+          <div id="panel-dimension" class="field" role="tabpanel" aria-labelledby="tab-dimension" hidden>
             <div class="field-row">
               <div class="field" style="flex: 1">
                 <label for="max-width">Largura máx (px)</label>
@@ -168,14 +171,66 @@
           </div>
 
           <!-- Quality controls -->
-          <div id="panel-quality" class="field" hidden>
+          <div id="panel-quality" class="field" role="tabpanel" aria-labelledby="tab-quality" hidden>
             <label for="quality-slider">
               Qualidade: <strong id="quality-value">80</strong>%
             </label>
             <input id="quality-slider" class="range-input" type="range" min="0" max="100" value="80" />
           </div>
 
-          <div class="field">
+          <div id="panel-preset" class="field" role="tabpanel" aria-labelledby="tab-preset" hidden>
+            <label for="platform-preset">Plataforma ou uso</label>
+            <select id="platform-preset" class="select" aria-describedby="preset-description"></select>
+            <div id="preset-variant-field" class="field" hidden>
+              <label for="preset-variant">Variação</label>
+              <select id="preset-variant" class="select"></select>
+            </div>
+            <p id="preset-description" class="stat-sub"></p>
+            <button id="delete-custom-preset" class="btn btn-secondary" type="button" hidden>Remover preset personalizado</button>
+            <details>
+              <summary>Presets personalizados</summary>
+              <form id="custom-preset-form" class="field">
+                <label for="custom-preset-name">Nome</label>
+                <input id="custom-preset-name" class="input" name="name" maxlength="80" required />
+                <label for="custom-preset-icon">Ícone</label>
+                <input id="custom-preset-icon" class="input" name="icon" maxlength="12" />
+                <div class="field-row">
+                  <label for="custom-preset-width">Largura
+                    <input id="custom-preset-width" class="input" name="width" type="number" min="1" max="8192" />
+                  </label>
+                  <label for="custom-preset-height">Altura
+                    <input id="custom-preset-height" class="input" name="height" type="number" min="1" max="8192" />
+                  </label>
+                </div>
+                <label for="custom-preset-fit">Enquadramento</label>
+                <select id="custom-preset-fit" name="fit" class="select">
+                  <option value="max">Até o limite de dimensão</option>
+                  <option value="contain">Ajustar com margem</option>
+                  <option value="cover">Preencher com recorte central</option>
+                  <option value="stretch">Esticar</option>
+                </select>
+                <label for="custom-preset-format">Formato</label>
+                <select id="custom-preset-format" name="format" class="select">
+                  <option value="webp">WebP</option><option value="jpeg">JPEG</option>
+                  <option value="png">PNG</option><option value="avif">AVIF</option><option value="pdf">PDF</option>
+                </select>
+                <div class="field-row">
+                  <label for="custom-preset-max">Limite em KB
+                    <input id="custom-preset-max" class="input" name="max-kb" type="number" min="1" />
+                  </label>
+                  <label for="custom-preset-quality">Qualidade em %
+                    <input id="custom-preset-quality" class="input" name="quality" type="number" min="5" max="100" value="85" required />
+                  </label>
+                </div>
+                <button class="btn btn-secondary" type="submit">Salvar preset</button>
+              </form>
+              <label for="import-custom-presets">Importar presets JSON</label>
+              <input id="import-custom-presets" class="input" type="file" accept="application/json,.json" />
+              <button id="export-custom-presets" class="btn btn-secondary" type="button">Baixar presets JSON</button>
+            </details>
+          </div>
+
+          <div id="output-format-field" class="field">
             <label for="output-format">Formato de saída</label>
             <select id="output-format" class="select">
               <option value="image/webp" selected>WebP (Recomendado)</option>

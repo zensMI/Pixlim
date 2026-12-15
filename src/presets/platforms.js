@@ -488,13 +488,14 @@ export const PLATFORM_PRESETS = Object.freeze([
     name: 'Documentos / Gov.br',
     category: PRESET_CATEGORIES.PUBLISHING,
     icon: '🏛️',
-    description: 'JPEG legível abaixo de 500 KB para editais e portais Gov.br.',
+    description: 'JPEG ou PDF de uma página abaixo de 500 KB para editais e portais Gov.br.',
     width: 1654,
     height: 2339,
     fit: 'max',
     format: 'jpeg',
     maxBytes: 500 * 1024,
     quality: 0.85,
+    variants: [{ id: 'gov-br-pdf', label: 'PDF de uma página', width: 1654, height: 2339, format: 'pdf' }],
     tags: ['gov.br', 'documentos', 'editais', 'pdf']
   },
   // 346. Impressão 10x15cm (300 DPI)

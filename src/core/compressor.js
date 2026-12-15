@@ -93,7 +93,9 @@ export async function compressToTarget(
     maxW = DEFAULT_MAX_DIMENSION,
     maxH = DEFAULT_MAX_DIMENSION,
     backgroundColor = '#ffffff',
-    minQuality = 0.25
+    minQuality = 0.25,
+    maxQuality = 0.95,
+    preserveDimensions = false
   }
 ) {
   if (!Number.isFinite(targetBytes) || targetBytes < 1) {
@@ -116,14 +118,14 @@ export async function compressToTarget(
       ...result, attempts, resizedDown: w !== initial.w || h !== initial.h
     });
 
-    const maximum = await encode(lossless ? 1 : 0.95);
+    const maximum = await encode(lossless ? 1 : maxQuality);
     if (maximum.blob.size <= targetBytes) return finish(maximum);
 
-    const minimum = lossless ? maximum : await encode(minQuality);
+    const minimum = lossless || minQuality >= maxQuality ? maximum : await encode(minQuality);
     if (minimum.blob.size <= targetBytes) {
       let best = minimum;
       let low = minQuality;
-      let high = 0.95;
+      let high = maxQuality;
       for (let step = 0; step < 5 && high - low > 0.02; step++) {
         const quality = (high + low) / 2;
         const candidate = await encode(quality);
@@ -137,7 +139,7 @@ export async function compressToTarget(
       return finish(best);
     }
 
-    if (w === 1 && h === 1) return finish(minimum);
+    if (preserveDimensions || (w === 1 && h === 1)) return finish(minimum);
     const scale = Math.min(0.9, Math.sqrt(targetBytes / minimum.blob.size));
     ({ w, h } = calcSize(
       bitmap.width, bitmap.height,

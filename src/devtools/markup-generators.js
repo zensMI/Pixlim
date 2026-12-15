@@ -237,7 +237,9 @@ export function generateFaviconManifestAndLinks(opts = {}) {
     shortName = 'App',
     themeColor = '#0f172a',
     backgroundColor = '#0f172a',
-    basePath = '/icons'
+    basePath = '/icons',
+    manifestPath = '/manifest.json',
+    iconPurpose = 'any maskable'
   } = opts;
 
   const cleanBase = basePath.replace(/\/+$/, '');
@@ -249,7 +251,7 @@ export function generateFaviconManifestAndLinks(opts = {}) {
     display: 'standalone',
     icons: [
       { src: `${cleanBase}/pwa-192.png`, sizes: '192x192', type: 'image/png' },
-      { src: `${cleanBase}/pwa-512.png`, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }
+      { src: `${cleanBase}/pwa-512.png`, sizes: '512x512', type: 'image/png', purpose: iconPurpose }
     ]
   };
 
@@ -259,7 +261,7 @@ export function generateFaviconManifestAndLinks(opts = {}) {
     `<link rel="icon" type="image/png" sizes="32x32" href="${safeBase}/favicon-32.png">`,
     `<link rel="icon" type="image/png" sizes="48x48" href="${safeBase}/favicon-48.png">`,
     `<link rel="apple-touch-icon" sizes="180x180" href="${safeBase}/apple-touch-icon.png">`,
-    `<link rel="manifest" href="/manifest.json">`,
+    `<link rel="manifest" href="${escapeAttr(manifestPath)}">`,
     `<meta name="theme-color" content="${escapeAttr(themeColor)}">`
   ].join('\n');
 

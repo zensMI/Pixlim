@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v12';
+const CACHE_NAME = 'pixlim-v13';
 const ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,11 @@ const ASSETS = [
   './src/core/compressor.js',
   './src/core/animation-input.js',
   './src/core/animation-job.js',
+  './src/core/preset-image.js',
+  './src/presets/index.js',
+  './src/presets/platforms.js',
+  './src/presets/custom-presets.js',
+  './src/devtools/markup-generators.js',
   './src/core/converter.js',
   './src/core/decoder.js',
   './src/core/resizer.js',
@@ -19,6 +24,7 @@ const ASSETS = [
   './src/ui/dropzone.js',
   './src/ui/image-analysis.js',
   './src/ui/toast.js',
+  './src/ui/platform-presets.js',
   './src/ui/video-input.js',
   './src/utils/download.js',
   './src/utils/exif.js',
