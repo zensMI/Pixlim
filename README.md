@@ -36,6 +36,14 @@ Ou com qualquer servidor estático:
 python3 -m http.server 5173
 ```
 
+## Build estático
+
+```bash
+npm run build
+```
+
+O comando recria `dist/` com a aplicação e os codecs locais. A pasta pode ser servida na raiz ou em um subdiretório em hospedagem estática com HTTPS.
+
 ## Testes
 
 ```bash
