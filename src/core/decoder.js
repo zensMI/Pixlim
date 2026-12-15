@@ -1,5 +1,12 @@
+import { LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
 import { SUPPORTED_INPUT_TYPES } from './converter.js';
 import { readExifOrientation } from '../utils/exif.js';
+
+function localRasterFormat(file) {
+  const extension = (file.name || '').split('.').at(-1).toLowerCase();
+  return LOCAL_RASTER_FORMATS.find(({ ext, mimeType, id }) =>
+    ext === extension || mimeType === file.type || (id === 'tiff' && extension === 'tif'));
+}
 
 export const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 
@@ -22,7 +29,8 @@ export function validateImageFile(file) {
     };
   }
 
-  let mimeType = file.type;
+  const local = localRasterFormat(file);
+  let mimeType = local?.mimeType ?? file.type;
   if (!mimeType) {
     if (name.endsWith('.jpg') || name.endsWith('.jpeg')) mimeType = 'image/jpeg';
     else if (name.endsWith('.png')) mimeType = 'image/png';
@@ -32,10 +40,10 @@ export function validateImageFile(file) {
     else if (name.endsWith('.bmp')) mimeType = 'image/bmp';
   }
 
-  if (!SUPPORTED_INPUT_TYPES.has(mimeType)) {
+  if (!local && !SUPPORTED_INPUT_TYPES.has(mimeType)) {
     return {
       valid: false,
-      error: `${file.name}: formato não suportado (${mimeType || 'desconhecido'}). Use JPG, PNG, WebP, AVIF, GIF ou BMP.`,
+      error: `${file.name}: formato não suportado (${mimeType || 'desconhecido'}).`,
       mimeType
     };
   }
@@ -62,6 +70,33 @@ export function validateImageFile(file) {
  * @returns {Promise<{ bitmap: ImageBitmap, width: number, height: number, orientation: number }>}
  */
 export async function decodeImage(file) {
+  const local = localRasterFormat(file);
+  if (local) {
+    const codecs = await import('../codecs/index.js');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let pixels;
+    switch (local.id) {
+      case 'qoi': pixels = codecs.decodeQOI(bytes); break;
+      case 'tga': pixels = codecs.decodeTGA(bytes); break;
+      case 'tiff': pixels = await codecs.decodeTIFF(bytes); break;
+      case 'ico':
+      case 'cur': {
+        const entries = local.id === 'ico' ? codecs.decodeICO(bytes) : codecs.decodeCUR(bytes);
+        const best = entries.reduce((a, b) => b.width * b.height > a.width * a.height ? b : a);
+        if (best.pngBytes) {
+          const bitmap = await createImageBitmap(new Blob([best.pngBytes], { type: 'image/png' }));
+          return { bitmap, width: bitmap.width, height: bitmap.height, orientation: 1, needsPreview: true };
+        }
+        pixels = best;
+        break;
+      }
+      default: pixels = codecs.decodePNM(bytes);
+    }
+    const { width, height, data } = pixels;
+    const bitmap = await createImageBitmap(new ImageData(data, width, height));
+    return { bitmap, width, height, orientation: 1, needsPreview: true };
+  }
+
   let orientation = 1;
   if (file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name || '')) {
     try {

@@ -23,7 +23,7 @@ function createCanvas(w, h) {
  * @param {number} quality
  * @returns {Promise<Blob>}
  */
-async function canvasToBlob(canvas, type, quality) {
+export async function canvasToBlob(canvas, type, quality) {
   if (typeof canvas.convertToBlob === 'function') {
     return await canvas.convertToBlob({ type, quality });
   }
@@ -34,6 +34,25 @@ async function canvasToBlob(canvas, type, quality) {
       quality
     );
   });
+}
+
+export function renderImage(bitmap, maxW = DEFAULT_MAX_DIMENSION, maxH = DEFAULT_MAX_DIMENSION, backgroundColor) {
+  const { w, h } = calcSize(bitmap.width, bitmap.height, maxW, maxH);
+  const canvas = createCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+
+  // JPEG does not support transparency: fill solid background before drawing
+  if (backgroundColor) {
+    ctx.fillStyle = backgroundColor;
+    ctx.fillRect(0, 0, w, h);
+  }
+
+  ctx.drawImage(bitmap, 0, 0, w, h);
+
+  return canvas;
 }
 
 /**
@@ -53,25 +72,11 @@ export async function compressImage(
     backgroundColor = '#ffffff'
   } = {}
 ) {
-  const { w, h } = calcSize(bitmap.width, bitmap.height, maxW, maxH);
-  const canvas = createCanvas(w, h);
-  const ctx = canvas.getContext('2d');
-
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-
-  // JPEG does not support transparency: fill solid background before drawing
-  if (format === 'image/jpeg') {
-    ctx.fillStyle = backgroundColor;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  ctx.drawImage(bitmap, 0, 0, w, h);
-
-  const clampedQ = Math.min(1, Math.max(0.05, quality));
+  const canvas = renderImage(bitmap, maxW, maxH, format === 'image/jpeg' ? backgroundColor : null);
+  const clampedQ = Math.min(1, Math.max(0, quality));
   const blob = await canvasToBlob(canvas, format, clampedQ);
 
-  return { blob, width: w, height: h, quality: clampedQ };
+  return { blob, width: canvas.width, height: canvas.height, quality: clampedQ };
 }
 
 /**

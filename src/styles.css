@@ -646,3 +646,36 @@ body {
 [hidden] {
   display: none !important;
 }
+
+.image-analysis {
+  margin: 1rem;
+}
+
+.image-analysis .field-row {
+  margin-block: .75rem;
+  flex-wrap: wrap;
+}
+
+.image-analysis .btn {
+  width: auto;
+}
+
+.image-palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.palette-color {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  font-family: monospace;
+}
+
+.palette-color > span {
+  width: 1em;
+  height: 1em;
+  border: 1px solid var(--border);
+  border-radius: .2em;
+}

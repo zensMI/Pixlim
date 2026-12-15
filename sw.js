@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v1';
+const CACHE_NAME = 'pixlim-v5';
 const ASSETS = [
   './',
   './index.html',
@@ -15,10 +15,40 @@ const ASSETS = [
   './src/workers/compress.worker.js',
   './src/ui/comparator.js',
   './src/ui/dropzone.js',
+  './src/ui/image-analysis.js',
   './src/ui/toast.js',
   './src/utils/download.js',
   './src/utils/exif.js',
   './src/utils/format-bytes.js',
+  './src/core/process-image.js',
+  './src/pipeline/color.js',
+  './src/pipeline/filters.js',
+  './src/pipeline/geometry.js',
+  './src/pipeline/image-data.js',
+  './src/pipeline/pipeline.js',
+  './src/pipeline/transparency.js',
+  './src/pipeline/watermark.js',
+  './src/ai/vision.js',
+  './src/ai/runtime.js',
+  './src/analysis/color.js',
+  './src/analysis/metadata.js',
+  './src/analysis/metrics.js',
+  './src/codecs/animation.js',
+  './src/codecs/base64.js',
+  './src/codecs/bmp.js',
+  './src/codecs/formats.js',
+  './src/codecs/ico.js',
+  './src/codecs/index.js',
+  './src/codecs/pdf.js',
+  './src/codecs/png8.js',
+  './src/codecs/pnm.js',
+  './src/codecs/qoi.js',
+  './src/codecs/raster-limits.js',
+  './src/codecs/registry.js',
+  './src/codecs/svg.js',
+  './src/codecs/tar.js',
+  './src/codecs/tga.js',
+  './src/codecs/tiff.js',
   './src/utils/history.js'
 ];
 
@@ -34,7 +64,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key !== CACHE_NAME)
+          .filter((key) => key.startsWith('pixlim-') && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     )
@@ -43,7 +73,7 @@ self.addEventListener('activate', (event) => {
 });
 
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
+  if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request))
   );

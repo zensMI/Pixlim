@@ -1,5 +1,4 @@
-import { compressImage, compressToTarget } from './compressor.js';
-import { detectAvifSupport, resolveOutputFormat } from './converter.js';
+import { processImage } from './process-image.js';
 
 let workerInstance = null;
 let jobCounter = 0;
@@ -49,48 +48,15 @@ export async function runCompressionJob(bitmap, mode, options) {
   if (canUseWorker()) {
     const id = ++jobCounter;
     return new Promise((resolve, reject) => {
-      pendingJobs.set(id, { resolve, reject });
       const worker = getWorker();
       worker.postMessage({ id, bitmap, mode, options }, [bitmap]);
+      pendingJobs.set(id, { resolve, reject });
     });
   }
 
   // Main-thread fallback for environments without OffscreenCanvas
   try {
-    const avifSupported = await detectAvifSupport();
-    const { format, fallbackUsed } = resolveOutputFormat(
-      options.requestedFormat,
-      options.originalType,
-      avifSupported
-    );
-    const result =
-      mode === 'target'
-        ? await compressToTarget(bitmap, {
-            targetBytes: options.targetBytes,
-            format,
-            maxW: options.maxW,
-            maxH: options.maxH,
-            backgroundColor: options.backgroundColor
-          })
-        : await compressImage(bitmap, {
-            maxW: options.maxW,
-            maxH: options.maxH,
-            format,
-            quality: options.quality,
-            backgroundColor: options.backgroundColor
-          });
-
-    return {
-      blob: result.blob,
-      size: result.blob.size,
-      width: result.width,
-      height: result.height,
-      quality: result.quality,
-      format,
-      fallbackUsed,
-      attempts: result.attempts || 1,
-      resizedDown: Boolean(result.resizedDown)
-    };
+    return await processImage(bitmap, mode, options);
   } finally {
     if (bitmap && typeof bitmap.close === 'function') {
       bitmap.close();

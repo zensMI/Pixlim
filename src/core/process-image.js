@@ -1,0 +1,109 @@
+import { canvasToBlob, compressImage, compressToTarget, renderImage } from './compressor.js';
+import { detectAvifSupport, resolveOutputFormat } from './converter.js';
+import { DEFAULT_MAX_DIMENSION } from './resizer.js';
+import { EXTENDED_CODEC_FORMATS, LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
+
+export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
+  ({ wasm, id }) => (!wasm || id === 'tiff') && !['gif', 'apng', 'png32'].includes(id)
+);
+
+export async function processImage(bitmap, mode, options) {
+  if (mode === 'target' && (!Number.isFinite(options.targetBytes) || options.targetBytes < 1)) {
+    throw new Error('Informe um tamanho alvo maior que zero.');
+  }
+  const source = options.rotation || options.steps?.length ? await editSource(bitmap, options) : bitmap;
+  const originalCodec = options.requestedFormat === 'original'
+    ? LOCAL_RASTER_FORMATS.find(({ mimeType }) => mimeType === options.originalType)
+    : undefined;
+  const codec = originalCodec || ADDITIONAL_OUTPUTS.find(({ id }) => id === options.requestedFormat);
+  if (codec) return encodeAdditionalFormat(source, mode, options, codec);
+
+  const avifSupported = await detectAvifSupport();
+  let requestedFormat = options.requestedFormat;
+  if (requestedFormat === 'smart') {
+    const { classifySceneHeuristic } = await import('../ai/vision.js');
+    const sample = renderImage(source, 256, 256);
+    const pixels = sample.getContext('2d').getImageData(0, 0, sample.width, sample.height);
+    requestedFormat = classifySceneHeuristic(pixels).recommendedFormat;
+    if (requestedFormat === 'image/avif' && !avifSupported) requestedFormat = 'image/webp';
+  }
+  const { format, fallbackUsed } = resolveOutputFormat(requestedFormat, options.originalType, avifSupported);
+  const settings = { ...options, format };
+  const result = mode === 'target'
+    ? await compressToTarget(source, settings)
+    : await compressImage(source, settings);
+
+  return {
+    ...result,
+    size: result.blob.size,
+    format: result.blob.type,
+    fallbackUsed,
+    attempts: result.attempts || 1,
+    resizedDown: Boolean(result.resizedDown)
+  };
+}
+
+async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH }) {
+  const { runPipeline } = await import('../pipeline/pipeline.js');
+  const swapsAxes = rotation % 180 !== 0;
+  const source = renderImage(bitmap, swapsAxes ? maxH : maxW, swapsAxes ? maxW : maxH);
+  const operations = rotation ? [{ op: 'rotate90', steps: rotation / 90 }, ...steps] : steps;
+  const edited = runPipeline(source, operations);
+  source.width = edited.width;
+  source.height = edited.height;
+  source.getContext('2d').putImageData(edited, 0, 0);
+  return source;
+}
+
+async function encodeAdditionalFormat(bitmap, mode, options, codec) {
+  const { encodeWithCodec, decodeWithCodec } = await import('../codecs/index.js');
+  const maxDimension = codec.id === 'cur' ? 256 : DEFAULT_MAX_DIMENSION;
+  const { codecOptions } = options;
+  const iconSizes = codecOptions?.sizes ?? [16, 32, 48, 64, 128, 256];
+  let sizes = [...iconSizes];
+  let canvas = renderImage(bitmap, Math.min(options.maxW ?? maxDimension, maxDimension),
+    Math.min(options.maxH ?? maxDimension, maxDimension));
+  let encoded;
+  let attempts = 0;
+
+  while (true) {
+    const { width, height } = canvas;
+    const pixels = canvas.getContext('2d').getImageData(0, 0, width, height);
+    encoded = await encodeWithCodec(codec.id, pixels, codec.id === 'ico' ? { ...codecOptions, sizes } : codecOptions);
+    attempts++;
+
+    if (mode !== 'target' || encoded.bytes.length <= options.targetBytes) break;
+    if (codec.id === 'ico') {
+      if (sizes.length <= 1) break;
+      const largest = Math.max(...sizes);
+      sizes = sizes.filter((size) => size !== largest);
+      continue;
+    }
+    if (width === 1 && height === 1) break;
+
+    const scale = Math.min(0.85, Math.sqrt(options.targetBytes / encoded.bytes.length));
+    canvas = renderImage(bitmap, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)));
+  }
+
+  const blob = new Blob([encoded.bytes], { type: encoded.mimeType });
+  let previewBlob = blob;
+  let { width, height } = canvas;
+
+  if (!['png8', 'svg', 'bmp'].includes(codec.id)) {
+    if (codec.id !== 'pdf') {
+      const decoded = await decodeWithCodec(encoded.bytes, codec.id);
+      width = decoded.width;
+      height = decoded.height;
+      canvas.width = width;
+      canvas.height = height;
+      const pixels = new ImageData(new Uint8ClampedArray(decoded.data), width, height);
+      canvas.getContext('2d').putImageData(pixels, 0, 0);
+    }
+    previewBlob = await canvasToBlob(canvas, 'image/png');
+  }
+
+  return {
+    blob, previewBlob, width, height, attempts, size: blob.size,
+    format: blob.type, codecId: codec.id, resizedDown: attempts > 1
+  };
+}

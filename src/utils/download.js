@@ -1,3 +1,5 @@
+import { EXTENDED_CODEC_FORMATS } from '../codecs/formats.js';
+
 /**
  * Trigger a browser file download for a Blob and clean up the object URL.
  * @param {Blob} blob
@@ -29,7 +31,7 @@ export function buildOutputFilename(originalName, mimeType, addSuffix = true) {
     'image/png': 'png',
     'image/avif': 'avif'
   };
-  const ext = extMap[mimeType] || 'webp';
+  const ext = extMap[mimeType] || EXTENDED_CODEC_FORMATS.find((format) => format.mimeType === mimeType)?.ext || 'webp';
   const dotIdx = originalName.lastIndexOf('.');
   const base = dotIdx > 0 ? originalName.slice(0, dotIdx) : originalName;
   const cleanBase = base.replace(/-otimizada$/i, '');

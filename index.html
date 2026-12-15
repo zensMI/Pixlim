@@ -39,12 +39,12 @@
           id="file-input"
           class="sr-only"
           type="file"
-          accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp"
+          accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp,.qoi,.tga,.tiff,.tif,.ico,.cur,.ppm,.pgm,.pbm"
           multiple
         />
         <p class="dropzone-title">Arraste imagens aqui ou clique para selecionar</p>
         <p class="dropzone-sub">
-          Ou cole do clipboard (Ctrl+V) • JPG, PNG, WebP, AVIF, GIF, BMP • Até 20 imagens por lote
+          Ou cole do clipboard (Ctrl+V) • JPG, PNG, WebP, AVIF, GIF, BMP, QOI, TGA, TIFF, ICO, CUR e Netpbm • Até 20 imagens por lote
         </p>
       </section>
 
@@ -98,6 +98,15 @@
               <div class="stat-sub" id="stat-quality-info">—</div>
             </div>
           </div>
+          <details class="image-analysis">
+            <summary>Análise da imagem</summary>
+            <div class="field-row">
+              <button id="inspect-image" class="btn btn-secondary" type="button" disabled>Analisar</button>
+              <button id="export-metadata" class="btn btn-secondary" type="button" disabled>Baixar metadados JSON</button>
+            </div>
+            <p id="image-analysis-summary" class="stat-sub" role="status"></p>
+            <div id="image-palette" class="image-palette" aria-label="Cores dominantes"></div>
+          </details>
         </section>
 
         <aside class="card controls">
@@ -157,7 +166,7 @@
             <label for="quality-slider">
               Qualidade: <strong id="quality-value">80</strong>%
             </label>
-            <input id="quality-slider" class="range-input" type="range" min="10" max="100" value="80" />
+            <input id="quality-slider" class="range-input" type="range" min="0" max="100" value="80" />
           </div>
 
           <div class="field">
@@ -167,9 +176,44 @@
               <option value="image/jpeg">JPEG (Compatibilidade total)</option>
               <option value="image/png">PNG (Sem perda / Transparência)</option>
               <option value="image/avif">AVIF (Máxima compressão)</option>
+              <option value="smart">Automático por tipo de imagem</option>
               <option value="original">Manter formato original</option>
             </select>
           </div>
+
+          <div class="field">
+            <label for="rotation">Rotação</label>
+            <select id="rotation" class="select">
+              <option value="0">Sem rotação</option>
+              <option value="90">90° à direita</option>
+              <option value="180">180°</option>
+              <option value="270">90° à esquerda</option>
+            </select>
+          </div>
+
+          <details class="field">
+            <summary>Edição da imagem</summary>
+            <label for="crop-ratio">Recorte central</label>
+            <select id="crop-ratio" class="select">
+              <option value="">Proporção original</option>
+              <option value="1:1">Quadrado (1:1)</option>
+              <option value="4:5">Retrato (4:5)</option>
+              <option value="16:9">Paisagem (16:9)</option>
+              <option value="9:16">Vertical (9:16)</option>
+            </select>
+            <label for="image-effect">Ajuste</label>
+            <select id="image-effect" class="select">
+              <option value="">Nenhum</option>
+              <option value="autoLevels">Níveis automáticos</option>
+              <option value="autoWhiteBalance">Balanço de branco automático</option>
+              <option value="grayscale">Escala de cinza</option>
+              <option value="unsharpMask">Nitidez</option>
+              <option value="denoise">Redução de ruído</option>
+              <option value="removeWhiteBackground">Remover fundo branco</option>
+            </select>
+            <label for="watermark-text">Texto da marca d’água</label>
+            <input id="watermark-text" class="input" type="text" maxlength="120" />
+          </details>
 
           <div id="jpeg-bg-field" class="field" hidden>
             <label for="jpeg-bg-color">Fundo para transparência (JPEG)</label>
@@ -205,9 +249,16 @@
             <h2 class="section-title" id="batch-title">Lote de imagens</h2>
             <span class="stat-sub" id="batch-summary">Pronto para processar</span>
           </div>
-          <button id="download-zip-btn" type="button" class="btn btn-primary" style="width: auto" disabled>
-            Baixar tudo em ZIP
-          </button>
+          <div class="field-row">
+            <select id="archive-format" class="select" aria-label="Formato do arquivo do lote">
+              <option value="zip">ZIP</option>
+              <option value="tar">TAR</option>
+              <option value="tar.gz">TAR.GZ</option>
+            </select>
+            <button id="download-zip-btn" type="button" class="btn btn-primary" style="width: auto" disabled>
+              Baixar lote
+            </button>
+          </div>
         </div>
         <div class="progress-track">
           <div id="batch-progress" class="progress-fill"></div>

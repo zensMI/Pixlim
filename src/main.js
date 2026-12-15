@@ -1,8 +1,11 @@
+import { canvasToBlob, renderImage } from './core/compressor.js';
 import { decodeImage, validateImageFile } from './core/decoder.js';
 import { calcPercentSize, DEFAULT_MAX_DIMENSION } from './core/resizer.js';
+import { ADDITIONAL_OUTPUTS } from './core/process-image.js';
 import { formatLabel } from './core/converter.js';
 import { runCompressionJob, runWithConcurrency } from './core/worker-client.js';
 import { createZipBlob } from './core/zip.js';
+import { bindImageAnalysis } from './ui/image-analysis.js';
 import { initDropzone } from './ui/dropzone.js';
 import { createComparator } from './ui/comparator.js';
 import { showToast } from './ui/toast.js';
@@ -39,6 +42,11 @@ const els = {
   qualitySlider: document.getElementById('quality-slider'),
   qualityValue: document.getElementById('quality-value'),
   outputFormat: document.getElementById('output-format'),
+  rotation: document.getElementById('rotation'),
+  cropRatio: document.getElementById('crop-ratio'),
+  imageEffect: document.getElementById('image-effect'),
+  watermark: document.getElementById('watermark-text'),
+  archiveFormat: document.getElementById('archive-format'),
   jpegBgField: document.getElementById('jpeg-bg-field'),
   jpegBgColor: document.getElementById('jpeg-bg-color'),
   keepSuffix: document.getElementById('keep-suffix'),
@@ -56,6 +64,13 @@ const els = {
   clearHistoryBtn: document.getElementById('clear-history-btn')
 };
 
+const extendedOptions = document.createElement('optgroup');
+extendedOptions.label = 'Outros formatos';
+for (const { id, label } of ADDITIONAL_OUTPUTS) {
+  extendedOptions.append(new Option(label, id));
+}
+els.outputFormat.append(extendedOptions);
+
 const comparator = createComparator(els.comparator);
 
 const state = {
@@ -63,8 +78,19 @@ const state = {
   items: [], // Array of { id, file, mimeType, originalUrl, width, height, outputBlob, outputUrl, outputWidth, outputHeight, outputFormat, quality, status, error }
   selectedIndex: 0,
   isProcessing: false,
+  isLoading: false,
+  pendingFiles: null,
+  recompressAfterJob: false,
   debounceTimer: null
 };
+
+const imageAnalysis = bindImageAnalysis({
+  inspect: document.getElementById('inspect-image'),
+  exportButton: document.getElementById('export-metadata'),
+  summary: document.getElementById('image-analysis-summary'),
+  palette: document.getElementById('image-palette'),
+  getItem: getSelectedItem
+});
 
 function revokeItemUrls(item) {
   if (item.originalUrl) URL.revokeObjectURL(item.originalUrl);
@@ -77,6 +103,12 @@ function getSelectedItem() {
 
 function readOptions(item) {
   const requestedFormat = els.outputFormat.value;
+  const rotation = Number(els.rotation.value);
+  const steps = [];
+  if (els.cropRatio.value) steps.push({ op: 'cropToAspectRatio', ratio: els.cropRatio.value });
+  if (els.imageEffect.value) steps.push({ op: els.imageEffect.value });
+  if (els.watermark.value.trim()) steps.push({ op: 'watermarkText', text: els.watermark.value.trim() });
+  const edits = { rotation, steps };
   const backgroundColor = els.jpegBgColor.value || '#ffffff';
 
   if (state.mode === 'target') {
@@ -90,7 +122,8 @@ function readOptions(item) {
         originalType: item.mimeType,
         maxW: DEFAULT_MAX_DIMENSION,
         maxH: DEFAULT_MAX_DIMENSION,
-        backgroundColor
+        backgroundColor,
+        ...edits
       }
     };
   }
@@ -106,13 +139,14 @@ function readOptions(item) {
         requestedFormat,
         originalType: item.mimeType,
         quality: 0.82,
-        backgroundColor
+        backgroundColor,
+        ...edits
       }
     };
   }
 
   // quality mode
-  const quality = (Number(els.qualitySlider.value) || 80) / 100;
+  const quality = Number(els.qualitySlider.value) / 100;
   return {
     mode: 'quality',
     options: {
@@ -121,7 +155,8 @@ function readOptions(item) {
       requestedFormat,
       originalType: item.mimeType,
       quality,
-      backgroundColor
+      backgroundColor,
+      ...edits
     }
   };
 }
@@ -149,6 +184,7 @@ function renderSelectedItem() {
   const item = getSelectedItem();
   if (!item) return;
 
+  imageAnalysis.reset();
   comparator.setImages(item.originalUrl, item.outputUrl || item.originalUrl);
 
   els.statOriginal.textContent = formatBytes(item.file.size);
@@ -162,13 +198,18 @@ function renderSelectedItem() {
     els.statOutputMeta.textContent = `${item.outputWidth}×${item.outputHeight} • ${formatLabel(item.outputFormat)}`;
     els.statSavings.textContent = `${sign}${Math.abs(savings).toFixed(1)}%`;
     els.statQualityInfo.textContent =
-      item.outputFormat === 'image/png'
+      item.codecId
+        ? ADDITIONAL_OUTPUTS.find(({ id }) => id === item.codecId).label
+        : item.outputFormat === 'image/png'
         ? 'Sem perda (lossless)'
-        : `Qualidade ~${Math.round((item.quality || 0.8) * 100)}%`;
+        : `Qualidade ~${Math.round((item.quality ?? 0.8) * 100)}%`;
     els.badgeAfter.textContent = `Depois (${formatBytes(item.outputBlob.size)})`;
     els.downloadBtn.disabled = false;
 
-    if (item.outputBlob.size > item.file.size) {
+    if (item.targetMissed) {
+      els.honestNotice.hidden = false;
+      els.honestNotice.textContent = 'O arquivo ficou acima do tamanho alvo com este formato. Escolha um formato mais compacto ou aumente o limite.';
+    } else if (item.outputBlob.size > item.file.size) {
       els.honestNotice.hidden = false;
       els.honestNotice.textContent =
         'Aviso: o arquivo gerado ficou maior que o original (comum ao aumentar qualidade de um JPEG já comprimido ou converter para PNG). Tente WebP ou qualidade menor.';
@@ -206,11 +247,11 @@ function renderBatchGrid() {
   if (doneCount === state.items.length && totalOut > 0) {
     const pct = calcSavingsPercent(totalOrig, totalOut).toFixed(1);
     els.batchSummary.textContent = `${doneCount} concluídas • ${formatBytes(totalOrig)} → ${formatBytes(totalOut)} (-${pct}%)`;
-    els.downloadZipBtn.disabled = false;
   } else {
     els.batchSummary.textContent = `${doneCount} de ${state.items.length} processadas`;
-    els.downloadZipBtn.disabled = doneCount === 0;
   }
+
+  els.downloadZipBtn.disabled = state.isProcessing || doneCount === 0;
 
   els.batchProgress.style.width = `${Math.round((doneCount / state.items.length) * 100)}%`;
 
@@ -252,9 +293,8 @@ function renderBatchGrid() {
   });
 }
 
-async function compressSingleItem(item) {
+async function compressSingleItem(item, { mode, options }) {
   item.status = 'processing';
-  const { mode, options } = readOptions(item);
 
   try {
     const { bitmap } = await decodeImage(item.file);
@@ -262,11 +302,14 @@ async function compressSingleItem(item) {
 
     if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
     item.outputBlob = result.blob;
-    item.outputUrl = URL.createObjectURL(result.blob);
+    item.outputPreview = result.previewBlob || result.blob;
+    item.outputUrl = URL.createObjectURL(item.outputPreview);
     item.outputWidth = result.width;
     item.outputHeight = result.height;
     item.outputFormat = result.format;
     item.quality = result.quality;
+    item.codecId = result.codecId;
+    item.targetMissed = mode === 'target' && result.size > options.targetBytes;
     item.status = 'done';
 
     if (result.fallbackUsed) {
@@ -290,33 +333,46 @@ async function compressSingleItem(item) {
 }
 
 async function compressAll() {
-  if (state.isProcessing || state.items.length === 0) return;
+  if (state.isLoading || state.isProcessing || state.items.length === 0) return;
+  const jobs = state.items.map((item) => ({ item, settings: readOptions(item) }));
+  state.recompressAfterJob = false;
   state.isProcessing = true;
   els.compressBtn.disabled = true;
   els.downloadZipBtn.disabled = true;
 
   try {
     await runWithConcurrency(
-      state.items,
-      async (item) => {
-        await compressSingleItem(item);
+      jobs,
+      async ({ item, settings }) => {
+        await compressSingleItem(item, settings);
         renderSelectedItem();
         renderBatchGrid();
       },
       2
     );
     await renderHistory();
-    showToast(
-      state.items.length > 1 ? 'Lote comprimido com sucesso!' : 'Imagem otimizada!',
-      'success'
-    );
+    if (state.items.every(({ status }) => status === 'done')) {
+      showToast(state.items.length > 1 ? 'Lote comprimido com sucesso!' : 'Imagem otimizada!', 'success');
+    }
   } finally {
     state.isProcessing = false;
     els.compressBtn.disabled = false;
+    renderBatchGrid();
+    if (state.pendingFiles) {
+      const files = state.pendingFiles;
+      state.pendingFiles = null;
+      void handleIncomingFiles(files);
+    } else if (state.recompressAfterJob && state.items.length === 1) {
+      scheduleAutoRecompress();
+    }
   }
 }
 
 async function handleIncomingFiles(files) {
+  if (state.isProcessing || state.isLoading) {
+    state.pendingFiles = files;
+    return;
+  }
   const validFiles = [];
   for (const file of files) {
     const check = validateImageFile(file);
@@ -337,20 +393,27 @@ async function handleIncomingFiles(files) {
     showToast(`Máximo de ${MAX_BATCH_FILES} imagens por lote. As demais foram ignoradas.`, 'warning');
   }
 
-  // Clean up previous session URLs
+  state.isLoading = true;
+  els.compressBtn.disabled = true;
   state.items.forEach(revokeItemUrls);
   state.items = [];
   state.selectedIndex = 0;
 
   for (const { file, mimeType } of limited) {
-    const originalUrl = URL.createObjectURL(file);
+    let preview = file;
     let width = 0;
     let height = 0;
     try {
       const decoded = await decodeImage(file);
-      width = decoded.width;
-      height = decoded.height;
-      decoded.bitmap.close();
+      try {
+        width = decoded.width;
+        height = decoded.height;
+        if (decoded.needsPreview) {
+          preview = await canvasToBlob(renderImage(decoded.bitmap, 1024, 1024), 'image/png');
+        }
+      } finally {
+        decoded.bitmap.close();
+      }
     } catch {
       // Fallback dimensions if decode fails early
     }
@@ -359,7 +422,8 @@ async function handleIncomingFiles(files) {
       id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()),
       file,
       mimeType,
-      originalUrl,
+      originalPreview: preview,
+      originalUrl: URL.createObjectURL(preview),
       width,
       height,
       outputBlob: null,
@@ -379,8 +443,14 @@ async function handleIncomingFiles(files) {
   renderSelectedItem();
   renderBatchGrid();
 
-  // Auto-run compression immediately for instant feedback
+  state.isLoading = false;
+  if (state.pendingFiles) {
+    const nextFiles = state.pendingFiles;
+    state.pendingFiles = null;
+    if (await handleIncomingFiles(nextFiles)) return true;
+  }
   await compressAll();
+  return true;
 }
 
 async function renderHistory() {
@@ -396,10 +466,16 @@ async function renderHistory() {
     const pct = calcSavingsPercent(entry.originalSize, entry.outputSize).toFixed(1);
     const row = document.createElement('div');
     row.className = 'history-row';
-    row.innerHTML = `
-      <span><strong>${entry.filename}</strong> (${entry.width}×${entry.height} • ${formatLabel(entry.format)})</span>
-      <span>${formatBytes(entry.originalSize)} → <strong style="color:var(--accent)">${formatBytes(entry.outputSize)}</strong> (-${pct}%)</span>
-    `;
+    const name = document.createElement('span');
+    const filename = document.createElement('strong');
+    filename.textContent = entry.filename;
+    name.append(filename, ` (${entry.width}×${entry.height} • ${formatLabel(entry.format)})`);
+    const size = document.createElement('span');
+    const outputSize = document.createElement('strong');
+    outputSize.style.color = 'var(--accent)';
+    outputSize.textContent = formatBytes(entry.outputSize);
+    size.append(`${formatBytes(entry.originalSize)} → `, outputSize, ` (${-Number(pct)}%)`);
+    row.append(name, size);
     els.historyList.appendChild(row);
   });
 }
@@ -407,8 +483,11 @@ async function renderHistory() {
 function scheduleAutoRecompress() {
   clearTimeout(state.debounceTimer);
   state.debounceTimer = setTimeout(() => {
-    if (state.items.length === 1 && !state.isProcessing) {
-      compressAll();
+    if (state.items.length !== 1) return;
+    if (state.isProcessing) {
+      state.recompressAfterJob = true;
+    } else {
+      void compressAll();
     }
   }, 180);
 }
@@ -471,6 +550,11 @@ els.outputFormat.addEventListener('change', () => {
   scheduleAutoRecompress();
 });
 
+for (const input of [els.rotation, els.cropRatio, els.imageEffect]) {
+  input.addEventListener('change', scheduleAutoRecompress);
+}
+els.watermark.addEventListener('input', scheduleAutoRecompress);
+
 els.compressBtn.addEventListener('click', compressAll);
 
 els.downloadBtn.addEventListener('click', () => {
@@ -485,21 +569,32 @@ els.downloadZipBtn.addEventListener('click', async () => {
   if (ready.length === 0) return;
 
   els.downloadZipBtn.disabled = true;
-  els.downloadZipBtn.textContent = 'Gerando ZIP...';
+  const archive = els.archiveFormat.value;
+  els.downloadZipBtn.textContent = 'Gerando arquivo…';
 
   try {
     const entries = ready.map((it) => ({
       name: buildOutputFilename(it.file.name, it.outputFormat, els.keepSuffix.checked),
       data: it.outputBlob
     }));
-    const zipBlob = await createZipBlob(entries);
-    downloadBlob(zipBlob, 'pixlim-otimizadas.zip');
-    showToast(`ZIP gerado com ${entries.length} imagens!`, 'success');
+    let blob;
+    if (archive === 'zip') {
+      blob = await createZipBlob(entries);
+    } else {
+      const { createTar, createTarGz } = await import('./codecs/tar.js');
+      const files = await Promise.all(entries.map(async ({ name, data }) => ({
+        name, data: new Uint8Array(await data.arrayBuffer())
+      })));
+      const bytes = archive === 'tar' ? createTar(files) : await createTarGz(files);
+      blob = new Blob([bytes], { type: archive === 'tar' ? 'application/x-tar' : 'application/gzip' });
+    }
+    downloadBlob(blob, `pixlim-otimizadas.${archive}`);
+    showToast(`Arquivo gerado com ${entries.length} imagens!`, 'success');
   } catch (err) {
-    showToast(`Erro ao gerar ZIP: ${err?.message || err}`, 'error');
+    showToast(`Erro ao gerar o arquivo: ${err?.message || err}`, 'error');
   } finally {
     els.downloadZipBtn.disabled = false;
-    els.downloadZipBtn.textContent = 'Baixar tudo em ZIP';
+    els.downloadZipBtn.textContent = 'Baixar lote';
   }
 });
 
