@@ -1,0 +1,17 @@
+{
+  "name": "Pixlim — Compressor de Imagens Local",
+  "short_name": "Pixlim",
+  "description": "Comprima e converta imagens direto no navegador, 100% local e gratuito.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0a0a0b",
+  "theme_color": "#0a0a0b",
+  "icons": [
+    {
+      "src": "./public/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

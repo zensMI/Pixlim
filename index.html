@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pixlim — Compressor e Conversor de Imagens 100% Local</title>
+    <meta
+      name="description"
+      content="Comprima e converta imagens (WebP, JPEG, PNG, AVIF) direto no navegador com tamanho alvo em KB/MB, comparador antes/depois e lote em ZIP. 100% privado e gratuito."
+    />
+    <meta name="theme-color" content="#0a0a0b" />
+    <link rel="manifest" href="./manifest.json" />
+    <link rel="icon" type="image/svg+xml" href="./public/icons/icon.svg" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="header">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">Px</div>
+          <div>
+            <h1 class="brand-title">Pixlim</h1>
+          </div>
+        </div>
+        <div class="privacy-pill">
+          <span class="privacy-dot" aria-hidden="true"></span>
+          <span>100% local • Nada sai do seu navegador</span>
+        </div>
+      </header>
+
+      <section
+        id="dropzone"
+        class="dropzone"
+        tabindex="0"
+        role="button"
+        aria-label="Enviar imagens: arraste, clique para selecionar ou cole com Ctrl+V"
+      >
+        <input
+          id="file-input"
+          class="sr-only"
+          type="file"
+          accept="image/jpeg,image/png,image/webp,image/avif,image/gif,image/bmp"
+          multiple
+        />
+        <p class="dropzone-title">Arraste imagens aqui ou clique para selecionar</p>
+        <p class="dropzone-sub">
+          Ou cole do clipboard (Ctrl+V) • JPG, PNG, WebP, AVIF, GIF, BMP • Até 20 imagens por lote
+        </p>
+      </section>
+
+      <main id="workspace" class="workspace" hidden>
+        <section class="card comparator-wrap">
+          <div id="comparator" class="comparator" aria-label="Comparador antes e depois">
+            <div class="comparator-layer">
+              <img data-comp-before alt="Imagem original" />
+            </div>
+            <div class="comparator-layer" data-comp-clip>
+              <img data-comp-after alt="Imagem otimizada" />
+            </div>
+            <div
+              class="comparator-handle"
+              data-comp-handle
+              role="slider"
+              tabindex="0"
+              aria-label="Divisor antes e depois"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-valuenow="50"
+            >
+              <div class="comparator-knob" aria-hidden="true">↔</div>
+            </div>
+            <span class="comparator-badge comparator-badge--before" id="badge-before">Antes</span>
+            <span class="comparator-badge comparator-badge--after" id="badge-after">Depois</span>
+            <button
+              type="button"
+              class="comparator-zoom-btn"
+              data-comp-zoom
+              aria-pressed="false"
+            >
+              Zoom 100%
+            </button>
+          </div>
+
+          <div class="stats-bar">
+            <div class="stat-box">
+              <div class="stat-label">Original</div>
+              <div class="stat-value" id="stat-original">—</div>
+              <div class="stat-sub" id="stat-original-meta">—</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Otimizada</div>
+              <div class="stat-value stat-value--accent" id="stat-output">—</div>
+              <div class="stat-sub" id="stat-output-meta">—</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-label">Economia</div>
+              <div class="stat-value stat-value--accent" id="stat-savings">—</div>
+              <div class="stat-sub" id="stat-quality-info">—</div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="card controls">
+          <h2 class="section-title">Modo de compressão</h2>
+          <div class="tabs" role="tablist" aria-label="Modo de compressão">
+            <button type="button" class="tab-btn is-active" data-mode="target" role="tab" aria-selected="true">
+              Tamanho alvo
+            </button>
+            <button type="button" class="tab-btn" data-mode="dimension" role="tab" aria-selected="false">
+              Dimensão
+            </button>
+            <button type="button" class="tab-btn" data-mode="quality" role="tab" aria-selected="false">
+              Qualidade
+            </button>
+          </div>
+
+          <!-- Target size controls -->
+          <div id="panel-target" class="field">
+            <label for="target-size">Tamanho máximo desejado</label>
+            <div class="field-row">
+              <input id="target-size" class="input" type="number" min="10" max="20000" value="300" />
+              <select id="target-unit" class="select" style="max-width: 96px">
+                <option value="KB" selected>KB</option>
+                <option value="MB">MB</option>
+              </select>
+            </div>
+            <div class="presets" aria-label="Presets rápidos">
+              <button type="button" class="chip-btn" data-preset-kb="200">WhatsApp (200 KB)</button>
+              <button type="button" class="chip-btn is-active" data-preset-kb="300">Site / Blog (300 KB)</button>
+              <button type="button" class="chip-btn" data-preset-kb="800">E-commerce (800 KB)</button>
+              <button type="button" class="chip-btn" data-preset-kb="2048">Impressão (2 MB)</button>
+            </div>
+          </div>
+
+          <!-- Dimension controls -->
+          <div id="panel-dimension" class="field" hidden>
+            <div class="field-row">
+              <div class="field" style="flex: 1">
+                <label for="max-width">Largura máx (px)</label>
+                <input id="max-width" class="input" type="number" min="64" max="8192" value="1920" />
+              </div>
+              <div class="field" style="flex: 1">
+                <label for="max-height">Altura máx (px)</label>
+                <input id="max-height" class="input" type="number" min="64" max="8192" value="1920" />
+              </div>
+            </div>
+            <div class="presets">
+              <button type="button" class="chip-btn" data-dim-preset="1920">1920px (Web)</button>
+              <button type="button" class="chip-btn" data-dim-preset="1280">1280px (HD)</button>
+              <button type="button" class="chip-btn" data-dim-percent="50">50%</button>
+              <button type="button" class="chip-btn" data-dim-percent="25">25%</button>
+            </div>
+          </div>
+
+          <!-- Quality controls -->
+          <div id="panel-quality" class="field" hidden>
+            <label for="quality-slider">
+              Qualidade: <strong id="quality-value">80</strong>%
+            </label>
+            <input id="quality-slider" class="range-input" type="range" min="10" max="100" value="80" />
+          </div>
+
+          <div class="field">
+            <label for="output-format">Formato de saída</label>
+            <select id="output-format" class="select">
+              <option value="image/webp" selected>WebP (Recomendado)</option>
+              <option value="image/jpeg">JPEG (Compatibilidade total)</option>
+              <option value="image/png">PNG (Sem perda / Transparência)</option>
+              <option value="image/avif">AVIF (Máxima compressão)</option>
+              <option value="original">Manter formato original</option>
+            </select>
+          </div>
+
+          <div id="jpeg-bg-field" class="field" hidden>
+            <label for="jpeg-bg-color">Fundo para transparência (JPEG)</label>
+            <div class="field-row">
+              <input id="jpeg-bg-color" type="color" value="#ffffff" style="height: 40px; width: 56px; background: none; border: none; cursor: pointer" />
+              <span class="stat-sub">Evita fundo preto ao converter PNG transparente para JPEG</span>
+            </div>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="strip-exif" type="checkbox" checked disabled />
+            <span>Remover metadados EXIF / GPS (sempre ativo por privacidade)</span>
+          </label>
+
+          <label class="checkbox-row">
+            <input id="keep-suffix" type="checkbox" checked />
+            <span>Adicionar sufixo <code>-otimizada</code> ao nome</span>
+          </label>
+
+          <div id="honest-notice" class="notice" hidden></div>
+
+          <div class="btn-group">
+            <button id="compress-btn" type="button" class="btn btn-primary">Comprimir</button>
+            <button id="download-btn" type="button" class="btn btn-secondary" disabled>Baixar imagem</button>
+          </div>
+        </aside>
+      </main>
+
+      <!-- Batch Section -->
+      <section id="batch-section" class="card" hidden>
+        <div class="batch-header">
+          <div>
+            <h2 class="section-title" id="batch-title">Lote de imagens</h2>
+            <span class="stat-sub" id="batch-summary">Pronto para processar</span>
+          </div>
+          <button id="download-zip-btn" type="button" class="btn btn-primary" style="width: auto" disabled>
+            Baixar tudo em ZIP
+          </button>
+        </div>
+        <div class="progress-track">
+          <div id="batch-progress" class="progress-fill"></div>
+        </div>
+        <div id="batch-grid" class="batch-grid"></div>
+      </section>
+
+      <!-- History Section -->
+      <section id="history-section" class="card" hidden>
+        <div class="batch-header">
+          <div>
+            <h2 class="section-title">Histórico recente (apenas metadados locais)</h2>
+          </div>
+          <button id="clear-history-btn" type="button" class="chip-btn">Limpar histórico</button>
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </section>
+
+      <footer class="footer">
+        <span>Suas imagens nunca saem do dispositivo. Feche a aba e tudo some.</span>
+        <span>Pixlim • Processamento 100% no navegador</span>
+      </footer>
+    </div>
+
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
