@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "Pixlim — Otimizador de Imagens",
+  "version": "1.1.0",
+  "description": "Clique com o botão direito em qualquer imagem da web para otimizar ou converter localmente com o Pixlim.",
+  "permissions": [
+    "contextMenus",
+    "storage",
+    "activeTab",
+    "downloads"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "Pixlim",
+    "default_popup": "popup.html"
+  }
+}

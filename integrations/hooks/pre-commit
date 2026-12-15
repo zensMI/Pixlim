@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Pixlim pre-commit hook: bloqueia ou otimiza imagens maiores que MAX_BYTES (padrão 500 KB).
+MAX_BYTES="${PIXLIM_MAX_BYTES:-512000}"
+AUTO_OPTIMIZE="${PIXLIM_AUTO_OPTIMIZE:-0}"
+
+STAGED_IMAGES=$(git diff --cached --name-only --diff-filter=ACM | grep -E '\.(png|jpe?g|webp|bmp|tiff?)$' || true)
+
+if [ -z "$STAGED_IMAGES" ]; then
+  exit 0
+fi
+
+OVERSIZED=()
+while IFS= read -r file; do
+  [ -f "$file" ] || continue
+  size=$(wc -c < "$file" | tr -d ' ')
+  if [ "$size" -gt "$MAX_BYTES" ]; then
+    if [ "$AUTO_OPTIMIZE" = "1" ] && [ -f "cli/pixlim-cli.js" ]; then
+      node cli/pixlim-cli.js "$file" --target "${MAX_BYTES}b" --overwrite
+      git add "$file"
+    else
+      OVERSIZED+=("$file (${size} bytes)")
+    fi
+  fi
+done <<< "$STAGED_IMAGES"
+
+if [ "${#OVERSIZED[@]}" -gt 0 ]; then
+  echo "Pixlim pre-commit: imagens acima de ${MAX_BYTES} bytes detectadas:" >&2
+  for item in "${OVERSIZED[@]}"; do
+    echo "  - $item" >&2
+  done
+  echo "Execute 'node cli/pixlim-cli.js <arquivo> --target 300kb --overwrite' ou defina PIXLIM_AUTO_OPTIMIZE=1." >&2
+  exit 1
+fi

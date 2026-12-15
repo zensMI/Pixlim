@@ -1,0 +1,50 @@
+name: Pixlim Image Compression
+
+on:
+  pull_request:
+    paths:
+      - '**.png'
+      - '**.jpg'
+      - '**.jpeg'
+      - '**.webp'
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  compress-images:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Sharp (optional native encoder)
+        run: npm install --no-save sharp || true
+
+      - name: Compress changed images with Pixlim CLI
+        run: |
+          node cli/pixlim-cli.js . \
+            --recursive \
+            --preset web \
+            --target 300kb \
+            --format webp \
+            --overwrite \
+            --json > pixlim-report.json
+
+      - name: Commit optimized images
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(images): optimize assets with Pixlim"
+            git push
+          fi

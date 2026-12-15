@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Pixlim Extensão</title>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      width: 280px;
+      margin: 0;
+      padding: 14px;
+      background: #0f172a;
+      color: #f8fafc;
+    }
+    h1 { font-size: 15px; margin: 0 0 10px; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin-top: 8px; }
+    input, select {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 4px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 13px;
+    }
+    .actions { display: flex; gap: 8px; margin-top: 12px; }
+    button {
+      flex: 1;
+      padding: 8px 10px;
+      border: 0;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 12px;
+    }
+    #save-btn { background: #38bdf8; color: #0f172a; }
+    #open-btn { background: #334155; color: #f8fafc; }
+    #status { font-size: 11px; color: #4ade80; margin-top: 8px; min-height: 14px; }
+  </style>
+</head>
+<body>
+  <h1>Pixlim — Configurações</h1>
+  <label>
+    URL do Pixlim (PWA ou local)
+    <input id="app-url" type="url" placeholder="https://pixlim.app" />
+  </label>
+  <label>
+    Preset padrão
+    <select id="preset">
+      <option value="web">Web (300 KB / WebP)</option>
+      <option value="ecommerce">E-commerce (200 KB / WebP)</option>
+      <option value="whatsapp">WhatsApp (300 KB / JPEG)</option>
+      <option value="avatar">Avatar (100 KB / WebP)</option>
+      <option value="hq">Alta Qualidade (1 MB / AVIF)</option>
+    </select>
+  </label>
+  <label>
+    Formato de saída
+    <select id="format">
+      <option value="webp">WebP</option>
+      <option value="avif">AVIF</option>
+      <option value="jpeg">JPEG</option>
+      <option value="png">PNG</option>
+    </select>
+  </label>
+  <label>
+    Tamanho alvo
+    <input id="target" type="text" placeholder="300kb" />
+  </label>
+  <div class="actions">
+    <button id="save-btn" type="button">Salvar</button>
+    <button id="open-btn" type="button">Abrir Pixlim</button>
+  </div>
+  <div id="status" role="status"></div>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>
