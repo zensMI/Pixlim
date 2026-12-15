@@ -29,6 +29,8 @@ function lazyFactory(path) {
 
 const loadMozEncoder = lazyFactory('mozjpeg/codec/enc/mozjpeg_enc');
 const loadJxlEncoder = lazyFactory('jxl/codec/enc/jxl_enc');
+const loadAvifEncoder = lazyFactory('avif/codec/enc/avif_enc');
+const loadWebpEncoder = lazyFactory('webp/codec/enc/webp_enc');
 const loadJxlDecoder = lazyFactory('jxl/codec/dec/jxl_dec');
 
 export const mozjpeg = {
@@ -50,7 +52,7 @@ export const jxl = {
     ]);
     const { quality = 80, lossless = false, effort = 5 } = opts;
     return encoder.encode(data, width, height, {
-      ...defaultOptions, quality: lossless ? 100 : quality, lossless, effort
+      ...defaultOptions, quality: lossless ? 100 : quality, lossless, effort: Math.max(1, effort)
     });
   },
   async decode(bytes) {
@@ -58,5 +60,29 @@ export const jxl = {
     const result = decoder.decode(bytes);
     if (!result) throw new Error('JPEG XL inválido ou incompatível.');
     return { width: result.width, height: result.height, data: result.data };
+  }
+};
+
+export const avif = {
+  async encode({ data, width, height }, { quality = 82, lossless = false, effort = 3 }) {
+    const encoder = await loadAvifEncoder();
+    const { defaultOptions } = await import('../../public/codecs/avif/meta.js');
+    const settings = { ...defaultOptions, quality, speed: 9 - effort, lossless };
+    if (lossless) Object.assign(settings, { quality: 100, qualityAlpha: -1, subsample: 3 });
+    const bytes = encoder.encode(new Uint8Array(data.buffer, data.byteOffset, data.byteLength), width, height, settings);
+    if (!bytes?.length) throw new Error('Falha ao codificar AVIF.');
+    return bytes;
+  }
+};
+
+export const webp = {
+  async encode({ data, width, height }, { effort = 3 }) {
+    const encoder = await loadWebpEncoder();
+    const { defaultOptions } = await import('../../public/codecs/webp/meta.js');
+    const bytes = encoder.encode(data, width, height, {
+      ...defaultOptions, lossless: 1, quality: 100, exact: 1, method: Math.round(effort * 6 / 9)
+    });
+    if (!bytes?.length) throw new Error('Falha ao codificar WebP sem perda.');
+    return bytes;
   }
 };

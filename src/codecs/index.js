@@ -112,6 +112,10 @@ export async function encodeWithCodec(formatId, image, options = {}) {
       return { bytes: encodeAnimatedGIF([image], options), mimeType: 'image/gif' };
     case 'apng':
       return { bytes: await encodeAPNG([image], options), mimeType: 'image/apng' };
+    case 'avif-lossless':
+      return codecRegistry.encode('avif-wasm', image, { ...options, lossless: true });
+    case 'avif-wasm':
+    case 'webp-lossless':
     case 'mozjpeg':
     case 'jxl':
     case 'tiff':

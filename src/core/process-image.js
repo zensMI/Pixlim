@@ -4,7 +4,7 @@ import { DEFAULT_MAX_DIMENSION } from './resizer.js';
 import { ANIMATION_OUTPUTS, EXTENDED_CODEC_FORMATS, LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
 
 export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
-  ({ wasm, id }) => (!wasm || ['tiff', 'mozjpeg', 'jxl'].includes(id)) && id !== 'png32'
+  ({ wasm, id }) => (!wasm || ['tiff', 'mozjpeg', 'jxl', 'avif-wasm', 'avif-lossless', 'webp-lossless'].includes(id)) && id !== 'png32'
 );
 
 export async function processImage(bitmap, mode, options) {
@@ -26,7 +26,15 @@ export async function processImage(bitmap, mode, options) {
     const sample = renderImage(source, 256, 256);
     const pixels = sample.getContext('2d').getImageData(0, 0, sample.width, sample.height);
     requestedFormat = classifySceneHeuristic(pixels).recommendedFormat;
-    if (requestedFormat === 'image/avif' && !avifSupported) requestedFormat = 'image/webp';
+  }
+  if (!avifSupported && (requestedFormat === 'image/avif' ||
+      (requestedFormat === 'original' && options.originalType === 'image/avif'))) {
+    const avif = ADDITIONAL_OUTPUTS.find(({ id }) => id === 'avif-wasm');
+    try {
+      return await encodeAdditionalFormat(source, mode, options, avif);
+    } catch (error) {
+      if (error.code !== 'WASM_ADAPTER_NOT_LOADED') throw error;
+    }
   }
   const { format, fallbackUsed } = resolveOutputFormat(requestedFormat, options.originalType, avifSupported);
   const settings = { ...options, format };
@@ -62,8 +70,11 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
   }
   const { encodeWithCodec, decodeWithCodec } = await import('../codecs/index.js');
   const maxDimension = codec.id === 'cur' ? 256 : DEFAULT_MAX_DIMENSION;
-  const quality = Math.round((options.quality ?? 0.82) * 100);
-  const codecOptions = { quality, ...options.codecOptions };
+  let quality = Math.round((options.quality ?? 0.82) * 100);
+  const startingQuality = quality;
+  const minQuality = 100 * (options.minQuality ?? 0.25);
+  const adjustableQuality = ['avif-wasm', 'mozjpeg', 'jxl'].includes(codec.id);
+  const codecOptions = { effort: options.effort, ...options.codecOptions };
   const background = codec.id === 'mozjpeg' ? options.backgroundColor || '#ffffff' : null;
   const iconSizes = codecOptions?.sizes ?? [16, 32, 48, 64, 128, 256];
   let sizes = [...iconSizes];
@@ -75,7 +86,7 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
   while (true) {
     const { width, height } = canvas;
     const pixels = canvas.getContext('2d').getImageData(0, 0, width, height);
-    encoded = await encodeWithCodec(codec.id, pixels, codec.id === 'ico' ? { ...codecOptions, sizes } : codecOptions);
+    encoded = await encodeWithCodec(codec.id, pixels, { ...codecOptions, quality, sizes });
     attempts++;
 
     if (mode !== 'target' || encoded.bytes.length <= options.targetBytes) break;
@@ -85,7 +96,12 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
       sizes = sizes.filter((size) => size !== largest);
       continue;
     }
+    if (adjustableQuality && quality > minQuality) {
+      quality = Math.max(minQuality, quality - 15);
+      continue;
+    }
     if (width === 1 && height === 1) break;
+    quality = startingQuality;
 
     const scale = Math.min(0.85, Math.sqrt(options.targetBytes / encoded.bytes.length));
     canvas = renderImage(bitmap, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), background);
@@ -95,7 +111,7 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
   let previewBlob = blob;
   let { width, height } = canvas;
 
-  if (!['png8', 'svg', 'bmp', 'mozjpeg'].includes(codec.id)) {
+  if (!['png8', 'svg', 'bmp', 'mozjpeg', 'avif-wasm', 'avif-lossless', 'webp-lossless'].includes(codec.id)) {
     if (codec.id !== 'pdf') {
       const decoded = await decodeWithCodec(encoded.bytes, codec.id);
       width = decoded.width;

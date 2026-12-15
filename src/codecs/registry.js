@@ -460,6 +460,8 @@ export class CodecRegistry {
 }
 
 export const codecRegistry = new CodecRegistry();
+codecRegistry.register('avif-wasm', { mimeType: 'image/avif', loader: async () => (await import('./wasm-codecs.js')).avif });
+codecRegistry.register('webp-lossless', { mimeType: 'image/webp', loader: async () => (await import('./wasm-codecs.js')).webp });
 if (typeof location !== 'undefined' && ['http:', 'https:'].includes(location.protocol)) {
   codecRegistry.configure('mozjpeg', { loader: async () => (await import('./wasm-codecs.js')).mozjpeg });
   codecRegistry.configure('libheif', { loader: () => import('./heif.js') });

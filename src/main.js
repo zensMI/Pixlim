@@ -44,6 +44,9 @@ const els = {
   qualitySlider: document.getElementById('quality-slider'),
   qualityValue: document.getElementById('quality-value'),
   outputFormat: document.getElementById('output-format'),
+  effortField: document.getElementById('codec-effort-field'),
+  effort: document.getElementById('codec-effort'),
+  effortValue: document.getElementById('codec-effort-value'),
   rotation: document.getElementById('rotation'),
   cropRatio: document.getElementById('crop-ratio'),
   imageEffect: document.getElementById('image-effect'),
@@ -114,7 +117,7 @@ function readOptions(item) {
   if (els.cropRatio.value) steps.push({ op: 'cropToAspectRatio', ratio: els.cropRatio.value });
   if (els.imageEffect.value) steps.push({ op: els.imageEffect.value });
   if (els.watermark.value.trim()) steps.push({ op: 'watermarkText', text: els.watermark.value.trim() });
-  const edits = { rotation, steps };
+  const edits = { rotation, steps, effort: Number(els.effort.value) };
   const backgroundColor = els.jpegBgColor.value || '#ffffff';
 
   if (state.mode === 'target') {
@@ -185,6 +188,7 @@ function updateJpegBgVisibility() {
   const item = getSelectedItem();
   const isJpeg = fmt === 'image/jpeg' || fmt === 'mozjpeg' || (fmt === 'original' && item?.mimeType === 'image/jpeg');
   els.jpegBgField.hidden = !isJpeg;
+  els.effortField.hidden = !['avif-wasm', 'avif-lossless', 'webp-lossless', 'jxl'].includes(fmt);
 }
 
 function renderSelectedItem() {
@@ -578,6 +582,10 @@ els.qualitySlider.addEventListener('input', () => {
   scheduleAutoRecompress();
 });
 
+els.effort.addEventListener('input', () => {
+  els.effortValue.value = els.effort.value;
+  scheduleAutoRecompress();
+});
 els.outputFormat.addEventListener('change', () => {
   updateJpegBgVisibility();
   scheduleAutoRecompress();
