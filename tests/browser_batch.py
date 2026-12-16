@@ -167,6 +167,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         assert len(set(names)) == 321, (len(names), names[:6])
         for suffix in ('.jpg', '.png', '.webp'):
             assert sum(name.endswith(suffix) for name in names) == 107, names[:6]
+    with page.expect_navigation(wait_until='load'):
+        page.evaluate("""() => {
+            document.getElementById('compress-btn').click();
+            if (document.getElementById('batch-cancel').disabled) throw Error('Expected active batch');
+            document.getElementById('clear-session').click();
+        }""")
+    assert page.is_hidden('#workspace')
+    assert page.locator('.batch-item').count() == 0
     assert not errors, errors
     browser.close()
     server.shutdown()

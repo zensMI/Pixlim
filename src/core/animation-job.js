@@ -20,6 +20,11 @@ export async function processAnimation(bitmap, mode, options, edit) {
     if (frameCount < 2) throw new Error('A imagem selecionada tem apenas um quadro.');
     const entries = [];
     for (const [index, frame] of frames.entries()) {
+      if (options.journalism) {
+        const { runPipeline } = await import('../pipeline/pipeline.js');
+        const noisy = runPipeline(frame, [{ op: 'privacyNoise' }]);
+        frame.data = noisy.data;
+      }
       entries.push({ name: `quadro-${String(index + 1).padStart(3, '0')}.png`, data: await encodePNG32(frame) });
     }
     const blob = await createZipBlob(entries);

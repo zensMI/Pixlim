@@ -1,3 +1,4 @@
+import { createSessionUrl, releaseSessionUrl } from '../utils/session-urls.js';
 import { computeDiffHeatmap } from '../analysis/metrics.js';
 import { runCompressionFile } from '../core/worker-client.js';
 import { formatBytes } from '../utils/format-bytes.js';
@@ -32,7 +33,7 @@ export function bindComparisonTools(comparator) {
     task = new AbortController();
     heat.hidden = true;
     results.replaceChildren();
-    for (const url of urls) URL.revokeObjectURL(url);
+    for (const url of urls) releaseSessionUrl(url);
     urls.length = 0;
     status.textContent = '';
     four.disabled = !currentInput;
@@ -47,7 +48,7 @@ export function bindComparisonTools(comparator) {
   }
 
   function discardReference() {
-    if (reference) URL.revokeObjectURL(reference);
+    if (reference) releaseSessionUrl(reference);
     reference = null;
     file.value = '';
   }
@@ -64,14 +65,14 @@ export function bindComparisonTools(comparator) {
     if (!selected) return;
     resetResults();
     const { signal } = task;
-    const url = URL.createObjectURL(selected);
+    const url = createSessionUrl(selected);
     const image = new Image();
     image.src = url;
     four.disabled = diff.disabled = true;
     try {
       await image.decode();
       if (signal.aborted) return;
-      if (reference) URL.revokeObjectURL(reference);
+      if (reference) releaseSessionUrl(reference);
       reference = url;
       comparator.resetZoom();
       show();
@@ -82,7 +83,7 @@ export function bindComparisonTools(comparator) {
         status.textContent = 'Escolha uma imagem que o navegador consiga exibir.';
       }
     } finally {
-      if (reference !== url) URL.revokeObjectURL(url);
+      if (reference !== url) releaseSessionUrl(url);
       if (!signal.aborted) {
         four.disabled = !currentInput;
         diff.disabled = !currentInput || !(reference || currentOutput);
@@ -148,7 +149,7 @@ export function bindComparisonTools(comparator) {
           }, signal);
           if (signal.aborted) return;
           if (result.blob.type !== requestedFormat) throw new Error('Formato indisponível');
-          const url = URL.createObjectURL(result.blob);
+          const url = createSessionUrl(result.blob);
           urls.push(url);
           const image = new Image();
           image.src = url;

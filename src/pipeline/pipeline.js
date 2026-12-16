@@ -175,6 +175,20 @@ const OPERATIONS = new Map([
   ['censor', (img, p) => censorRegion(img, p)],
   ['censorRegion', (img, p) => censorRegion(img, p)],
   ['vignette', (img, p) => vignette(img, p)],
+  ['privacyNoise', (img) => {
+    const random = new Uint8Array(Math.min(65536, img.data.length));
+    for (let start = 0; start < img.data.length; start += random.length) {
+      crypto.getRandomValues(random);
+      const end = Math.min(img.data.length, start + random.length);
+      for (let i = start; i < end; i += 4) {
+        if (!img.data[i + 3]) continue;
+        for (let channel = 0; channel < 3; channel++) {
+          img.data[i + channel] += (random[i - start + channel] & 1) ? 1 : -1;
+        }
+      }
+    }
+    return img;
+  }],
   ['grain', (img, p) => filmGrain(img, p)],
   ['filmGrain', (img, p) => filmGrain(img, p)],
   ['chromaticAberration', (img, p) => chromaticAberration(img, p)],

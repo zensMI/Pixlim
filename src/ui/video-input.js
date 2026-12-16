@@ -1,3 +1,4 @@
+import { createSessionUrl, releaseSessionUrl } from '../utils/session-urls.js';
 import { canvasToBlob, createCanvas } from '../core/compressor.js';
 import { calcSize } from '../core/resizer.js';
 
@@ -44,7 +45,7 @@ export async function captureVideoFrames(file, { maxW = 720, maxH = 720, fps = 1
 
 async function withVideo(file, process) {
   const video = document.createElement('video');
-  const url = URL.createObjectURL(file);
+  const url = createSessionUrl(file);
   video.muted = true;
   video.playsInline = true;
   video.preload = 'auto';
@@ -58,7 +59,7 @@ async function withVideo(file, process) {
   } finally {
     video.removeAttribute('src');
     video.load();
-    URL.revokeObjectURL(url);
+    releaseSessionUrl(url);
   }
 }
 

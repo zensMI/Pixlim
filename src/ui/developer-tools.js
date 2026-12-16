@@ -1,3 +1,4 @@
+import { createSessionUrl, releaseSessionUrl } from '../utils/session-urls.js';
 import { runDeveloperJob } from '../core/worker-client.js';
 import { canvasToBlob, renderImage } from '../core/compressor.js';
 import { MAX_FILE_SIZE_BYTES, VIDEO_INPUT_TYPES } from '../core/decoder.js';
@@ -25,7 +26,7 @@ export function bindDeveloperTools(panel, { getSelectedItem, getItems }) {
     summary.textContent = '';
     field('download').disabled = true;
     field('copy').disabled = true;
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    if (previewUrl) releaseSessionUrl(previewUrl);
     previewUrl = null;
     preview.removeAttribute('src');
     preview.hidden = true;
@@ -89,7 +90,7 @@ export function bindDeveloperTools(panel, { getSelectedItem, getItems }) {
       snippet.value = 'html';
       renderCode();
       if (next.preview) {
-        previewUrl = URL.createObjectURL(next.preview);
+        previewUrl = createSessionUrl(next.preview);
         preview.src = previewUrl;
         preview.hidden = false;
       }

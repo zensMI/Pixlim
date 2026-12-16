@@ -1,3 +1,4 @@
+import { createSessionUrl, releaseSessionUrl, releaseAllSessionUrls } from './utils/session-urls.js';
 import { readMetadata } from './analysis/metadata.js';
 import { editJpeg, selectTags, shiftExifDate, tagOutput } from './analysis/tag-editor.js';
 import { bindComparisonTools } from './ui/comparison-tools.js';
@@ -16,7 +17,7 @@ import { calcPercentSize, DEFAULT_MAX_DIMENSION } from './core/resizer.js';
 import { ANIMATION_OUTPUTS } from './codecs/formats.js';
 import { ADDITIONAL_OUTPUTS } from './core/process-image.js';
 import { formatLabel } from './core/converter.js';
-import { runCompressionFile, runCompressionJob, runDecodeJob, runFingerprintJob, runWithConcurrency } from './core/worker-client.js';
+import { stopSessionWorkers, runCompressionFile, runCompressionJob, runDecodeJob, runFingerprintJob, runWithConcurrency } from './core/worker-client.js';
 import { createZipBlob, zipArchiveSize } from './core/zip.js';
 import { bindDeveloperTools } from './ui/developer-tools.js';
 import { bindImageAnalysis } from './ui/image-analysis.js';
@@ -136,12 +137,12 @@ const workflowSettings = bindBatchWorkflow(batchField('workflow'), () => state.i
 
 function revokeItemUrls(item) {
   releaseComparisonUrls(item);
-  if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl);
+  if (item.thumbnailUrl) releaseSessionUrl(item.thumbnailUrl);
 }
 
 function releaseComparisonUrls(item) {
-  if (item.originalUrl) URL.revokeObjectURL(item.originalUrl);
-  if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
+  if (item.originalUrl) releaseSessionUrl(item.originalUrl);
+  if (item.outputUrl) releaseSessionUrl(item.outputUrl);
   item.originalUrl = item.outputUrl = null;
 }
 
@@ -252,8 +253,8 @@ function renderSelectedItem() {
   if (!item) return;
 
   imageAnalysis.reset();
-  if (!item.originalUrl && item.originalPreview) item.originalUrl = URL.createObjectURL(item.originalPreview);
-  if (!item.outputUrl && item.outputPreview) item.outputUrl = URL.createObjectURL(item.outputPreview);
+  if (!item.originalUrl && item.originalPreview) item.originalUrl = createSessionUrl(item.originalPreview);
+  if (!item.outputUrl && item.outputPreview) item.outputUrl = createSessionUrl(item.outputPreview);
   updateContext(item.originalUrl, item.outputUrl);
 
 
@@ -296,7 +297,7 @@ function renderSelectedItem() {
     els.honestNotice.hidden = true;
   }
 
-  tagField('lossless').disabled = item.mimeType !== 'image/jpeg';
+  tagField('lossless').disabled = journalism.checked || item.mimeType !== 'image/jpeg';
   comparisonTools.update(item);
   els.compressBtn.textContent =
     state.items.length > 1 ? `Comprimir Lote (${state.items.length})` : 'Comprimir';
@@ -369,7 +370,7 @@ function prepareItemPreview(item) {
     }
     item.previewReady = true;
     if (item.originalUrl && item.originalPreview !== item.file) {
-      URL.revokeObjectURL(item.originalUrl);
+      releaseSessionUrl(item.originalUrl);
       item.originalUrl = null;
     }
   })().finally(() => { item.previewPromise = null; });
@@ -398,8 +399,8 @@ async function executeImage(item, mode, options, signal) {
 
 function commitItemOutputs(item, outputs) {
   const primary = outputs[0];
-  if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
-  if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl);
+  if (item.outputUrl) releaseSessionUrl(item.outputUrl);
+  if (item.thumbnailUrl) releaseSessionUrl(item.thumbnailUrl);
   Object.assign(item, {
     outputs,
     width: item.width || primary.originalWidth || primary.width,
@@ -407,7 +408,7 @@ function commitItemOutputs(item, outputs) {
     outputBlob: primary.blob,
     outputPreview: primary.previewBlob || primary.blob,
     outputUrl: null,
-    thumbnailUrl: primary.thumbnail ? URL.createObjectURL(primary.thumbnail) : null,
+    thumbnailUrl: primary.thumbnail ? createSessionUrl(primary.thumbnail) : null,
     outputWidth: primary.width,
     outputHeight: primary.height,
     outputFormat: primary.format,
@@ -437,7 +438,33 @@ function withByteLimit(settings, target) {
 const tagField = (key) => document.getElementById('tag-' + key);
 tagField('camera').onchange = () => { tagField('hours').disabled = !tagField('camera').checked; };
 
+const journalism = document.getElementById('journalism-mode');
+journalism.addEventListener('change', () => {
+  if (state.isProcessing || state.isLoading || state.exporting) {
+    journalism.checked = !journalism.checked;
+    showToast('Aguarde a tarefa atual ou cancele o processamento.', 'warning');
+    return;
+  }
+  const active = journalism.checked;
+  for (const field of document.querySelectorAll('#tag-editor input, #tag-editor button')) field.disabled = active;
+  tagField('hours').disabled = active || !tagField('camera').checked;
+  document.getElementById('tag-editor').hidden = active;
+  clearTimeout(state.debounceTimer);
+  clearArchiveParts();
+  for (const item of state.items) {
+    revokeItemUrls(item);
+    Object.assign(item, {
+      outputBlob: null, outputPreview: null, outputs: [], thumbnailUrl: null,
+      outputUrl: null, status: 'pending', error: null, targetMissed: false
+    });
+  }
+  renderSelectedItem();
+  renderBatchGrid();
+  void compressAll();
+});
+
 function readTagPolicy() {
+  if (journalism.checked) return { camera: false, credit: false, hours: 0, fields: {} };
   const fields = {};
   for (const key of ['Artist', 'Copyright', 'ImageDescription', 'XPKeywords']) {
     const value = tagField(key).value.trim();
@@ -465,6 +492,7 @@ async function compressAll({ items = state.items } = {}) {
   if (state.isLoading || state.isProcessing || state.exporting || items.length === 0) return;
   const batch = state.items.length > 1;
   const policy = readTagPolicy();
+  const privateMode = journalism.checked;
   const extraFormats = batch
     ? ['jpeg', 'webp', 'png', 'avif'].filter((format) => batchField(`extra-${format}`).checked)
       .map((format) => `image/${format}`)
@@ -497,6 +525,10 @@ async function compressAll({ items = state.items } = {}) {
         item.status = 'processing';
         renderBatchGrid();
         const opts = { ...settings.options, thumbnail: batch };
+        if (privateMode) {
+          opts.journalism = true;
+          opts.steps = [...(opts.steps ?? []), { op: 'privacyNoise' }];
+        }
         const first = await executeImage(item, settings.mode, opts, signal);
         const outputs = [first];
         for (const format of extraFormats) {
@@ -527,7 +559,7 @@ async function compressAll({ items = state.items } = {}) {
         first.targetMissed = first.format !== 'application/zip' && Boolean(cap && first.blob.size > cap);
         commitItemOutputs(item, outputs);
         if (first.fallbackUsed) showToast('AVIF indisponível. A saída foi convertida para WebP.', 'warning');
-        historyWrites.push(saveHistoryEntry({
+        if (!privateMode) historyWrites.push(saveHistoryEntry({
           filename: buildOutputFilename(item.file.name, item.outputFormat, els.keepSuffix.checked),
           originalSize: item.file.size, outputSize: item.outputBlob.size, format: item.outputFormat,
           width: item.outputWidth, height: item.outputHeight, timestamp: Date.now()
@@ -905,13 +937,15 @@ els.compressBtn.addEventListener('click', compressAll);
 els.downloadBtn.addEventListener('click', () => {
   const item = getSelectedItem();
   if (!item?.outputBlob) return;
-  const filename = buildOutputFilename(item.file.name, item.outputFormat, els.keepSuffix.checked);
+  const filename = journalism.checked
+    ? buildOutputFilename('imagem', item.outputFormat, false)
+    : buildOutputFilename(item.file.name, item.outputFormat, els.keepSuffix.checked);
   downloadBlob(item.outputBlob, filename);
 });
 
 function clearArchiveParts() {
   const container = batchField('parts');
-  for (const link of container.querySelectorAll('[download]')) URL.revokeObjectURL(link.href);
+  for (const link of container.querySelectorAll('[download]')) releaseSessionUrl(link.href);
   container.replaceChildren();
 }
 
@@ -934,6 +968,9 @@ function readBatchRename() {
 }
 
 async function getBatchEntries() {
+  if (journalism.checked) {
+    return batchEntries(state.items, { rename: { pattern: 'imagem-{seq}' }, keepSuffix: false, anonymous: true });
+  }
   const rename = readBatchRename();
   const items = state.items.slice();
   if (/\{(data|camera)\}/.test(rename.pattern)) {
@@ -1166,7 +1203,7 @@ els.downloadZipBtn.addEventListener('click', async () => {
         if (part.oversizedSingleFile) {
           control.textContent += ' · acima do limite';
         } else {
-          control.href = URL.createObjectURL(part.blob);
+          control.href = createSessionUrl(part.blob);
           control.download = part.fileName;
         }
         partsElement.append(control);
@@ -1179,7 +1216,7 @@ els.downloadZipBtn.addEventListener('click', async () => {
     } else {
       const { createTar, createTarGz } = await import('./codecs/tar.js');
       const files = [];
-      for (const { name, data } of entries) files.push({ name, data: new Uint8Array(await data.arrayBuffer()) });
+      for (const { name, data } of entries) files.push({ name, data: new Uint8Array(await data.arrayBuffer()), mtime: journalism.checked ? 0 : undefined });
       const bytes = archive === 'tar' ? createTar(files) : await createTarGz(files);
       blob = new Blob([bytes], { type: archive === 'tar' ? 'application/x-tar' : 'application/gzip' });
     }
@@ -1193,6 +1230,30 @@ els.downloadZipBtn.addEventListener('click', async () => {
     renderBatchGrid();
     runPendingImport();
   }
+});
+
+document.getElementById('clear-session').addEventListener('click', () => {
+  clearTimeout(state.debounceTimer);
+  state.pendingFiles = null;
+  state.recompressAfterJob = false;
+  watchedFolder?.stop();
+  watchedFolder = null;
+  state.runner?.cancel();
+  stopSessionWorkers();
+  clearArchiveParts();
+  for (const item of state.items) revokeItemUrls(item);
+  state.items = [];
+  imageAnalysis.reset();
+  comparisonTools.update(null);
+  updateContext(null, null);
+  releaseAllSessionUrls();
+  for (const input of document.querySelectorAll('input[type=file], textarea, input[type=text], input[type=url], input:not([type])')) {
+    input.value = '';
+  }
+  for (const canvas of document.querySelectorAll('canvas')) canvas.width = 0;
+  els.workspace.hidden = true;
+  // Discard pending decoders, module closures and private form state in this document.
+  location.reload();
 });
 
 els.clearHistoryBtn.addEventListener('click', async () => {

@@ -121,3 +121,11 @@ Em **Metadados de saída**, escolha se deseja manter autor e copyright ou fabric
 Para ajustar o horário da câmera, ative a preservação das datas e informe o deslocamento em horas. No padrão de nome do lote, use `{data}-{camera}-{seq}` para incluir a data de captura corrigida e o modelo ou fabricante. Na ausência desses campos, aparecem `sem-data` e `sem-camera`. Esses nomes podem revelar informações mesmo quando a saída não contém EXIF.
 
 **Baixar JPEG original com estas tags** grava uma cópia do JPEG selecionado sem recomprimir a imagem. Mantém a orientação e o perfil ICC, substitui o EXIF pelo conjunto mínimo escolhido e descarta os segmentos XMP, IPTC e comentários do cabeçalho. Essa opção não aplica cortes ou outros ajustes visuais e não garante a remoção de dados em segmentos proprietários.
+
+### Orientação e privacidade da sessão
+
+Depois de analisar uma imagem, abra **Conferir as oito orientações EXIF** para ver rotações e espelhamentos. O destaque identifica o valor lido. As simulações usam uma miniatura e não alteram a saída.
+
+Ative **Modo Jornalismo** antes de abrir arquivos sensíveis. Ao alternar o modo, o Pixlim reprocessa o lote atual. O modo suspende novas gravações no histórico, ignora a edição de tags, aplica microrruído aleatório aos canais RGB visíveis e substitui nomes e subpastas por uma sequência neutra no ZIP. Os ZIPs usam data fixa. A compressão pode reduzir ou eliminar o ruído. O recurso não garante anonimato nem impede identificação pelo sensor, conteúdo, marcas d’água ou relatórios. Os registros anteriores permanecem no histórico.
+
+**Limpar tudo da memória** interrompe o monitoramento e o processamento, encerra os workers, revoga URLs temporárias e recarrega a página. O navegador controla a liberação física da memória. A ação preserva os downloads, o cache offline, os presets e o histórico local. Use **Limpar histórico** para apagar os registros de otimização.

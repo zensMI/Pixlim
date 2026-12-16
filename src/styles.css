@@ -975,3 +975,21 @@ body {
   vertical-align: top;
 }
 #metadata-table tr:first-child th { position: sticky; top: 0; background: var(--surface); }
+
+#orientation-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(125px, 100%), 1fr));
+  gap: .5rem;
+}
+#orientation-grid figure {
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: .5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  text-align: center;
+  font-size: .8rem;
+}
+#orientation-grid canvas { max-width: 100%; max-height: 145px; object-fit: contain; }
+#orientation-grid [aria-current] { border-color: var(--accent); color: var(--accent); }

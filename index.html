@@ -28,6 +28,11 @@
         </div>
       </header>
 
+      <label class="checkbox-row">
+        <input type="checkbox" id="journalism-mode" aria-describedby="journalism-help" />
+        Modo Jornalismo
+      </label>
+      <p id="journalism-help" class="stat-sub">Reprocessa a seleção sem copiar EXIF, aplica microrruído, usa nomes neutros nos downloads de imagens e no ZIP e suspende o histórico. O ZIP usa data fixa. Não garante anonimato. Relatórios e arquivos originais podem revelar dados pessoais.</p>
       <section
         id="dropzone"
         class="dropzone"
@@ -54,6 +59,8 @@
         </label>
         <button id="watch-folder" class="btn btn-secondary" type="button">Monitorar pasta</button>
         <span id="watch-folder-status" class="stat-sub" role="status"></span>
+        <button type="button" class="chip-btn" id="clear-session" aria-describedby="session-help">Limpar tudo da memória</button>
+        <small id="session-help" class="stat-sub">Cancela tarefas e reinicia a sessão. O histórico local e os presets ficam salvos.</small>
         <label class="checkbox-row"><input id="append-batch" type="checkbox" /> Adicionar ao lote atual</label>
       </div>
 
@@ -223,6 +230,11 @@
               </div>
               <p class="stat-sub" id="metadata-clean-status" role="status"></p>
               <small>Os relatórios incluem campos pessoais detectados. A leitura de tags cobre JPEG, PNG e WebP e pode ser parcial.</small>
+              <details id="orientation-panel">
+                <summary>Conferir as oito orientações EXIF</summary>
+                <p id="orientation-status" class="stat-sub" role="status"></p>
+                <div id="orientation-grid"></div>
+              </details>
               <div id="metadata-table" tabindex="0" aria-label="Metadados do original e da saída"></div>
             </div>
             <p id="image-analysis-summary" class="stat-sub" role="status"></p>

@@ -1,7 +1,7 @@
 import { preserveFolderStructure } from './folder-structure.js';
 import { buildOutputFilename } from '../utils/download.js';
 
-export function batchEntries(items, { rename, keepSuffix }) {
+export function batchEntries(items, { rename, keepSuffix, anonymous = false }) {
   const files = [];
   for (const item of items) {
     if (item.status !== 'done') continue;
@@ -9,7 +9,8 @@ export function batchEntries(items, { rename, keepSuffix }) {
       const format = buildOutputFilename('imagem', output.format, false).split('.').at(-1);
       files.push({
         camera: item.capture?.camera, captureDate: item.captureDate,
-        name: item.file.name, relativePath: item.relativePath, format,
+        name: anonymous ? 'imagem' : item.file.name,
+        relativePath: anonymous ? 'imagem' : item.relativePath, format,
         width: output.width, height: output.height, item, output
       });
     }

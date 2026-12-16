@@ -1,3 +1,4 @@
+import { createSessionUrl, releaseSessionUrl } from '../utils/session-urls.js';
 import { EXTENDED_CODEC_FORMATS } from '../codecs/formats.js';
 
 /**
@@ -6,7 +7,7 @@ import { EXTENDED_CODEC_FORMATS } from '../codecs/formats.js';
  * @param {string} filename
  */
 export function downloadBlob(blob, filename) {
-  const url = URL.createObjectURL(blob);
+  const url = createSessionUrl(blob);
   const link = document.createElement('a');
   link.href = url;
   link.download = filename;
@@ -14,7 +15,7 @@ export function downloadBlob(blob, filename) {
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => releaseSessionUrl(url), 1000);
 }
 
 /**

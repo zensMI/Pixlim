@@ -1,3 +1,4 @@
+import { bindOrientationPreview } from './orientation-preview.js';
 import { formatExifCaption, computeSha256, readMetadata, scrubMetadata } from '../analysis/metadata.js';
 import { downloadBlob } from '../utils/download.js';
 
@@ -44,6 +45,7 @@ export function comparisonCsv(rows) {
 }
 
 export function bindMetadataReport() {
+  const orientation = bindOrientationPreview();
   const field = (id) => document.getElementById('metadata-' + id);
   const panel = field('report');
   const copy = field('copy');
@@ -54,6 +56,7 @@ export function bindMetadataReport() {
   const container = field('table');
 
   function reset() {
+    orientation(null);
     panel.hidden = true;
     container.replaceChildren();
     field('warning').textContent = field('caption').textContent = '';
@@ -63,8 +66,9 @@ export function bindMetadataReport() {
   }
 
   function display(report, file) {
+    orientation(file, report.exif?.Orientation);
     const token = version;
-    clean.hidden = report.format !== 'png';
+    clean.hidden = report.format !== 'png' || document.getElementById('journalism-mode').checked;
     clean.disabled = false;
     if (!clean.hidden) notice.textContent = 'A limpeza de prompts mantém os outros metadados do PNG original, inclusive dados pessoais.';
     clean.onclick = async () => {

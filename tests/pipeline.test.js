@@ -614,3 +614,15 @@ describe('transparency, masks & watermarks (Módulos 8 & 9)', () => {
     assert.equal(extractLsbWatermark(tampered), null);
   });
 });
+
+it('applies fresh one-level RGB noise while preserving alpha and invisible pixels', () => {
+  const input = createImageData(256, 128);
+  input.data.fill(128);
+  input.data[3] = 0;
+  const noisy = () => runPipeline(input, [{ op: 'privacyNoise' }]).data;
+  const first = noisy();
+  assert.notDeepEqual(first, noisy());
+  for (const [i, value] of first.entries()) {
+    assert.equal(Math.abs(value - input.data[i]), i < 4 || i % 4 === 3 ? 0 : 1);
+  }
+});

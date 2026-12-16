@@ -23,6 +23,16 @@ function removeWorker(slot) {
   slot.worker.terminate();
 }
 
+export function stopSessionWorkers() {
+  const error = new DOMException('Sessão encerrada.', 'AbortError');
+  for (const job of waiting.splice(0)) finish(job, error);
+  for (const slot of workers) {
+    const job = slot.job;
+    removeWorker(slot);
+    if (job) finish(job, error);
+  }
+}
+
 function createSlot() {
   const worker = new Worker(workerUrl, { type: 'module' });
   const slot = { worker, job: null };

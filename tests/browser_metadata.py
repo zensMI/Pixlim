@@ -25,15 +25,39 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     page.goto(f"http://127.0.0.1:{server.server_port}/")
     page.wait_for_function("!!navigator.serviceWorker.controller")
     page.context.set_offline(True)
+    page.evaluate("""() => {
+        const active = new Set();
+        const create = URL.createObjectURL.bind(URL);
+        const revoke = URL.revokeObjectURL.bind(URL);
+        URL.createObjectURL = blob => {
+            const url = create(blob);
+            active.add(url);
+            return url;
+        };
+        URL.revokeObjectURL = url => { active.delete(url); revoke(url); };
+        const terminate = Worker.prototype.terminate;
+        let terminated = 0;
+        Worker.prototype.terminate = function () { terminated++; terminate.call(this); };
+        window.addEventListener('pagehide', () => {
+            sessionStorage.remaining = active.size;
+            sessionStorage.terminated = terminated;
+        });
+    }""")
     jpeg = b64decode(page.evaluate("""() => {
         const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        for (const [i, color] of ['red','lime','blue','white'].entries()) {
+            ctx.fillStyle = color;
+            ctx.fillRect(i % 2 * 150, Math.floor(i / 2) * 75, 150, 75);
+        }
         return canvas.toDataURL('image/jpeg').split(',')[1];
     }"""))
     xmp = (b'http://ns.adobe.com/xap/1.0/\0'
            b'<rdf:Description exif:GPSLatitude="23,33S" exif:GPSLongitude="46,38W" '
            b'aux:SerialNumber="SN123"><dc:description><rdf:li>=1+2</rdf:li></dc:description></rdf:Description>')
-    tiff = b'II*\0' + pack('<IH', 8, 2) + pack('<HHII', 0x010f, 2, 6, 38)
-    tiff += pack('<HHII', 0x0132, 2, 20, 44) + bytes(4) + b'Canon\0' + b'2025:12:31 23:00:00\0'
+    tiff = b'II*\0' + pack('<IH', 8, 3) + pack('<HHII', 0x010f, 2, 6, 50)
+    tiff += pack('<HHII', 0x0112, 3, 1, 6)
+    tiff += pack('<HHII', 0x0132, 2, 20, 56) + bytes(4) + b'Canon\0' + b'2025:12:31 23:00:00\0'
     exif = b'Exif\0\0' + tiff
     tagged = jpeg[:2] + b''.join(b'\xff\xe1' + pack('>H', len(payload) + 2) + payload
                                   for payload in [exif, xmp]) + jpeg[2:]
@@ -49,6 +73,18 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     assert 'número de série' in page.inner_text('#metadata-warning')
     assert '23,33S' in page.inner_text('#metadata-table')
     assert page.inner_text('#metadata-caption') == 'Canon'
+
+    page.click('#orientation-panel summary')
+    page.wait_for_selector('#orientation-grid canvas')
+    assert '90° à direita' in page.inner_text('#orientation-grid [aria-current]')
+    corners = page.locator('#orientation-grid canvas').evaluate_all("""nodes => nodes.map(c => {
+        const ctx = c.getContext('2d');
+        return [[.25,.25],[.75,.25],[.25,.75],[.75,.75]].map(([x,y]) => {
+            const [r,g,b] = ctx.getImageData(c.width*x,c.height*y,1,1).data;
+            return r > 128 ? (g > 128 ? 'W' : 'R') : g > 128 ? 'G' : 'B';
+        }).join('');
+    })""")
+    assert corners == ['RGBW','GRWB','WBGR','BWRG','RBGW','BRWG','WGBR','GWRB'], corners
 
     def download(selector):
         with page.expect_download() as event:
@@ -93,6 +129,30 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     assert updated['output']['exif']['ImageDescription'] == 'Dia claro'
     assert not updated['output']['privacyRisk']['hasGPS']
     assert page.evaluate("async () => { await document.querySelector('[data-comp-after]').decode(); return true; }")
+    page.select_option('#output-format', 'image/png')
+    old_history = page.locator('.history-row').count()
+    page.check('#journalism-mode')
+    page.wait_for_selector('#download-zip-btn:enabled', timeout=10000)
+    assert page.locator('#tag-editor').is_hidden()
+    with ZipFile(BytesIO(download('#download-zip-btn'))) as archive:
+        assert archive.namelist() == ['imagem-001.png', 'imagem-002.png'], archive.namelist()
+        assert all(entry.date_time == (2022, 1, 1, 0, 0, 0) for entry in archive.infolist())
+        assert 'Lúcia'.encode() not in archive.read('imagem-001.png')
+    assert page.locator('.history-row').count() == old_history
+    page.click('#inspect-image')
+    private = loads(download('#export-metadata'))
+    assert not private['output']['exif'] and not private['output']['privacyRisk']['hasGPS']
+    assert page.evaluate("""async () => {
+        const image = document.querySelector('[data-comp-after]');
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image, 0, 0);
+        const pixels = ctx.getImageData(10,10,20,20).data;
+        return new Set(pixels.filter((v,i) => i%4 === 0)).size > 1;
+    }""")
+    page.uncheck('#journalism-mode')
+    page.wait_for_selector('#download-zip-btn:enabled')
     png = b64decode(page.evaluate("""() => document.createElement('canvas').toDataURL().split(',')[1]"""))
 
     def chunk(value):
@@ -106,6 +166,15 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     page.wait_for_selector('#metadata-clean:visible')
     assert 'morning light' in page.inner_text('#metadata-table')
     assert download('#metadata-clean') == expected
+    old_url = page.locator('[data-comp-before]').get_attribute('src')
+    assert old_url.startswith('blob:')
+    with page.expect_navigation(wait_until='load'):
+        page.click('#clear-session')
+    assert page.is_hidden('#workspace')
+    assert page.input_value('#tag-Artist') == ''
+    assert page.evaluate("sessionStorage.remaining") == '0'
+    assert int(page.evaluate("sessionStorage.terminated")) > 0
+    assert not page.evaluate("url => fetch(url).then(() => true, () => false)", old_url)
     assert not errors, errors
     browser.close()
     server.shutdown()
