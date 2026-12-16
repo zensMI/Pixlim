@@ -87,3 +87,11 @@ Use ← e → para percorrer a lista filtrada. Marque imagens como aprovadas, re
 No comparador, escolha a cortina vertical, horizontal ou a vista lado a lado. A roda amplia a região sob o cursor. Segure Espaço para conferir o original ou arraste com Espaço para mover a prévia ampliada. Clique duas vezes para restaurar a posição, a rotação e o zoom. A rotação da prévia não afeta a exportação.
 
 Com Playwright para Python e Chromium instalados, execute `python tests/browser_batch.py` para verificar o processamento offline, a revisão e o ZIP de 107 imagens em três formatos. O teste inicia um servidor temporário na interface local.
+
+### Conferir a imagem em contexto
+
+Abra **Prévia em contexto** para alternar entre o original e a saída otimizada. Os ícones e avatares aparecem em 16, 32, 64 e 128 px. A comparação de densidade usa duas amostras de 160 e 320 pixels no mesmo espaço de 160 pixels CSS. O resultado depende da tela e da resolução da imagem.
+
+Os modelos de loja, blog, feed e compartilhamento social simulam recortes locais. O banner considera a imagem no topo da página, ocupando toda a largura informada e mantendo sua proporção. A linha tracejada indica o fim da primeira área visível quando há conteúdo abaixo dela.
+
+No comparador, **Grade e guias** mostra os terços e duas guias móveis. Arraste cada guia ou use as setas com a guia em foco. **Lupa 200%** acompanha o ponteiro e exibe o mesmo ponto relativo nas duas imagens.

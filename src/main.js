@@ -1,3 +1,4 @@
+import { bindContextPreview } from './ui/context-preview.js';
 import { batchEntries, batchSummaryRows } from './batch/archive-entries.js';
 import { createBatchWorkflowRunner, deduplicateBatchByHash, exportBatchSummaryCsv, exportBatchSummaryJson } from './batch/workflow-runner.js';
 import { computeBatchTotalTarget, splitIntoMultipartZips } from './batch/zip-splitter.js';
@@ -89,6 +90,7 @@ for (const { id, label } of ADDITIONAL_OUTPUTS) {
 }
 els.outputFormat.append(extendedOptions);
 
+const updateContext = bindContextPreview();
 const comparator = createComparator(els.comparator);
 
 const state = {
@@ -248,6 +250,7 @@ function renderSelectedItem() {
   imageAnalysis.reset();
   if (!item.originalUrl && item.originalPreview) item.originalUrl = URL.createObjectURL(item.originalPreview);
   if (!item.outputUrl && item.outputPreview) item.outputUrl = URL.createObjectURL(item.outputPreview);
+  updateContext(item.originalUrl, item.outputUrl);
   comparator.setImages(item.originalUrl, item.outputUrl || item.originalUrl);
 
   els.statOriginal.textContent = formatBytes(item.file.size);
@@ -926,6 +929,7 @@ function removeBatchItems(items) {
   if (!state.items.length) {
     els.workspace.hidden = true;
     els.dropzone.classList.remove('is-compact');
+    updateContext(null, null);
     comparator.setImages(null, null);
   } else {
     openBatchItem(getSelectedItem().id);

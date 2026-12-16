@@ -81,6 +81,46 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     assert page.locator('#badge-after').is_visible()
     assert after.bounding_box()['width'] == 48
     assert after.get_attribute('src') == original_url
+    page.click('#comparison-grid')
+    guide = page.locator('[data-axis="x"]')
+    guide.hover(position={'x': 7, 'y': 70})
+    page.mouse.down()
+    bounds = view.bounding_box()
+    page.mouse.move(bounds['x'] + bounds['width'] * .7, bounds['y'] + 70)
+    page.mouse.up()
+    assert guide.get_attribute('title') == '70%'
+    guide.focus()
+    page.keyboard.press('ArrowLeft')
+    assert guide.get_attribute('title') == '69%'
+    page.click('#comparison-loupe')
+    view.hover(position={'x': bounds['width'] / 4, 'y': bounds['height'] / 2})
+    assert page.locator('.comparison-loupe').is_visible()
+    assert page.locator('.comparison-loupe canvas').evaluate_all(
+        "(nodes) => nodes.map(c => c.getContext('2d').getImageData(56,56,1,1).data[3])"
+    ) == [255, 255]
+    page.click('#context-preview summary')
+    stage = page.locator('#context-stage')
+    stage.locator('img').first.wait_for()
+    assert stage.locator('img').evaluate_all('(images) => images.map(i => i.offsetWidth)') == [16, 32, 64, 128]
+    assert stage.locator('img').first.get_attribute('src') == original_url
+    page.select_option('#context-source', 'input')
+    page.wait_for_function("document.querySelector('#context-stage img')?.src === document.querySelector('[data-comp-before]').src")
+    page.select_option('#context-mode', 'avatars')
+    assert stage.locator('img').last.evaluate('(img) => getComputedStyle(img).borderRadius') == '50%'
+    page.select_option('#context-mode', 'social')
+    stage.locator('article').first.wait_for()
+    assert stage.locator('figcaption').all_text_contents() == ['WhatsApp', 'X / Twitter', 'LinkedIn', 'Discord']
+    page.select_option('#context-mode', 'density')
+    stage.locator('canvas').first.wait_for()
+    assert stage.locator('canvas').evaluate_all('(nodes) => nodes.map(c => [c.width,c.offsetWidth])') == [[160,160],[320,160]]
+    page.select_option('#context-mode', 'hero')
+    page.fill('#context-width', '1200')
+    page.fill('#context-height', '600')
+    page.wait_for_function("document.querySelector('#context-stage > div > div')?.style.top === '50%'")
+    for mode in ('blog', 'shop', 'feed'):
+        page.select_option('#context-mode', mode)
+        stage.locator('article img').wait_for()
+    page.click('#context-preview summary')
     with page.expect_download() as event:
         page.click('#download-zip-btn')
     with ZipFile(event.value.path()) as archive:

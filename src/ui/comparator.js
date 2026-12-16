@@ -44,7 +44,73 @@ export function createComparator(view) {
     zoom.setAttribute('aria-pressed', String(scale !== 1));
   }
 
+  const guides = view.querySelector('.comparison-guides');
+  const loupe = view.querySelector('.comparison-loupe');
+  function placeGuide(guide, value) {
+    const percent = Math.max(0, Math.min(100, value));
+    guide.style[guide.dataset.axis === 'x' ? 'left' : 'top'] = percent + '%';
+    guide.title = Math.round(percent) + '%';
+  }
+  for (const guide of guides.children) {
+    const vertical = guide.dataset.axis === 'x';
+    guide.onpointerdown = (e) => {
+      e.stopPropagation();
+      guide.setPointerCapture(e.pointerId);
+    };
+    guide.onpointermove = (e) => {
+      if (!guide.hasPointerCapture(e.pointerId)) return;
+      const rect = guides.getBoundingClientRect();
+      placeGuide(guide, 100 * (vertical ? (e.clientX - rect.left) / rect.width : (e.clientY - rect.top) / rect.height));
+    };
+    guide.onkeydown = (e) => {
+      const keys = vertical ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'];
+      if (!keys.includes(e.key)) return;
+      e.preventDefault();
+      placeGuide(guide, parseFloat(vertical ? guide.style.left : guide.style.top) + (e.key === keys[0] ? -1 : 1));
+    };
+  }
+  control('grid').onclick = (e) => {
+    guides.hidden = !guides.hidden;
+    e.currentTarget.setAttribute('aria-pressed', String(!guides.hidden));
+  };
+  control('loupe').onclick = (e) => {
+    const active = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    e.currentTarget.setAttribute('aria-pressed', String(active));
+    loupe.hidden = true;
+  };
+  view.addEventListener('pointerleave', () => { loupe.hidden = true; });
+  view.addEventListener('pointermove', (event) => {
+    if (control('loupe').getAttribute('aria-pressed') !== 'true') return;
+    const bounds = view.getBoundingClientRect();
+    const px = event.clientX - bounds.left;
+    const py = event.clientY - bounds.top;
+    const image = paired() && px > bounds.width / 2 ? after : before;
+    const rect = image.getBoundingClientRect();
+    const u = (event.clientX - rect.left) / rect.width;
+    const v = (event.clientY - rect.top) / rect.height;
+    loupe.hidden = !(u >= 0 && u <= 1 && v >= 0 && v <= 1 && before.naturalWidth && after.naturalWidth);
+    if (loupe.hidden) return;
+    loupe.style.left = Math.max(0, Math.min(px - loupe.offsetWidth / 2, view.clientWidth - loupe.offsetWidth)) + 'px';
+    loupe.style.top = (py > loupe.offsetHeight + 16 ? py - loupe.offsetHeight - 12 : py + 12) + 'px';
+    loupe.querySelectorAll('canvas').forEach((canvas, i) => {
+      const img = i ? after : before;
+      const w = img.naturalWidth;
+      const h = img.naturalHeight;
+      const sideways = rotation % 180 !== 0;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.save();
+      ctx.translate(56 - 2 * (u - .5) * (sideways ? h : w), 56 - 2 * (v - .5) * (sideways ? w : h));
+      ctx.rotate(rotation * Math.PI / 180);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(img, -w, -h, 2 * w, 2 * h);
+      ctx.restore();
+    });
+  });
+
   function resetZoom() {
+    loupe.hidden = true;
+    for (const guide of guides.children) placeGuide(guide, 33.333);
     scale = 1;
     x = y = rotation = 0;
     divide(50);
@@ -136,6 +202,9 @@ export function createComparator(view) {
   view.onlostpointercapture = () => { drag = null; };
   view.ondblclick = (e) => {
     if (e.target.closest('button')) return;
+    guides.hidden = true;
+    control('grid').setAttribute('aria-pressed', 'false');
+    control('loupe').setAttribute('aria-pressed', 'false');
     view.classList.remove('clean');
     control('clean').setAttribute('aria-pressed', 'false');
     resetZoom();

@@ -82,6 +82,8 @@
             </select>
             <button type="button" class="chip-btn" id="comparison-rotate">Girar prévia</button>
             <button type="button" class="chip-btn" id="comparison-clean" aria-pressed="false">Prévia limpa</button>
+            <button type="button" class="chip-btn" id="comparison-grid" aria-pressed="false">Grade e guias</button>
+            <button type="button" class="chip-btn" id="comparison-loupe" aria-pressed="false">Lupa 200%</button>
             <button type="button" class="chip-btn" id="comparison-full">Tela cheia</button>
           </div>
           <small>Segure Espaço para ver o original. Use a roda para ampliar, Espaço + arrastar para mover e clique duas vezes para restaurar.</small>
@@ -104,6 +106,14 @@
             >
               <div class="comparator-knob" aria-hidden="true">↔</div>
             </div>
+            <div class="comparison-guides" hidden>
+              <button type="button" data-axis="x" aria-label="Guia vertical"></button>
+              <button type="button" data-axis="y" aria-label="Guia horizontal"></button>
+            </div>
+            <div class="comparison-loupe" hidden>
+              <div>Antes<canvas width="112" height="112"></canvas></div>
+              <div>Depois<canvas width="112" height="112"></canvas></div>
+            </div>
             <span class="comparator-badge comparator-badge--before" id="badge-before">Antes</span>
             <span class="comparator-badge comparator-badge--after" id="badge-after">Depois</span>
             <button
@@ -115,6 +125,40 @@
               Zoom 100%
             </button>
           </div>
+
+          <details class="batch-options" id="context-preview">
+            <summary>Prévia em contexto</summary>
+            <div class="field-row batch-tools">
+              <label>Aplicação
+                <select class="select" id="context-mode">
+                  <option value="icons">Ícones</option>
+                  <option value="avatars">Avatares</option>
+                  <option value="social">Open Graph</option>
+                  <option value="density">Tela padrão e Retina</option>
+                  <option value="shop">Loja</option>
+                  <option value="blog">Blog</option>
+                  <option value="feed">Feed móvel</option>
+                  <option value="hero">Banner e dobra da página</option>
+                </select>
+              </label>
+              <label>Imagem
+                <select class="select" id="context-source">
+                  <option value="output">Otimizada</option>
+                  <option value="input">Original</option>
+                </select>
+              </label>
+            </div>
+            <div id="context-viewport" hidden>
+              <label>Largura da página em px
+                <input type="number" class="input" min="320" max="3840" value="1440" id="context-width" />
+              </label>
+              <label>Altura visível em px
+                <input type="number" class="input" min="200" max="2160" value="768" id="context-height" />
+              </label>
+            </div>
+            <p class="stat-sub" role="status" id="context-caption"></p>
+            <div id="context-stage"></div>
+          </details>
 
           <div id="batch-review" hidden>
             <div class="field-row batch-tools">
