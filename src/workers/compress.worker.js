@@ -1,13 +1,30 @@
-import { processImage } from '../core/process-image.js';
+import { processWithThumbnail } from '../core/process-image.js';
 
 self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'fingerprint') {
+      const { imageFingerprint } = await import('../batch/similarity.js');
+      const fingerprint = await imageFingerprint(event.data.file);
+      self.postMessage({ id, ok: true, fingerprint });
+      return;
+    }
     if (event.data.action === 'developer-export') {
       const { runExportJob } = await import('../devtools/export-jobs.js');
       const result = await runExportJob(event.data.request);
       self.postMessage({ id, ok: true, ...result });
+      return;
+    }
+    if (event.data.action === 'compress-file') {
+      const { decodeImage } = await import('../core/decoder.js');
+      const decoded = await decodeImage(event.data.file);
+      try {
+        const result = await processWithThumbnail(decoded.bitmap, mode, options);
+        self.postMessage({ id, ok: true, ...result, originalWidth: decoded.width, originalHeight: decoded.height });
+      } finally {
+        decoded.bitmap.close();
+      }
       return;
     }
     if (event.data.action === 'decode') {
@@ -21,7 +38,7 @@ self.onmessage = async (event) => {
       }
       return;
     }
-    const result = await processImage(bitmap, mode, options);
+    const result = await processWithThumbnail(bitmap, mode, options);
     self.postMessage({ id, ok: true, ...result });
   } catch (err) {
     self.postMessage({

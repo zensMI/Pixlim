@@ -1,6 +1,6 @@
 import { canvasToBlob, compressImage, compressToTarget, renderImage } from './compressor.js';
 import { detectAvifSupport, resolveOutputFormat } from './converter.js';
-import { DEFAULT_MAX_DIMENSION } from './resizer.js';
+import { calcSize, DEFAULT_MAX_DIMENSION } from './resizer.js';
 import { ANIMATION_OUTPUTS, EXTENDED_CODEC_FORMATS, LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
 
 export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
@@ -52,6 +52,22 @@ export async function processImage(bitmap, mode, options) {
     attempts: result.attempts || 1,
     resizedDown: Boolean(result.resizedDown)
   };
+}
+
+export async function processWithThumbnail(bitmap, mode, options) {
+  const result = await processImage(bitmap, mode, options);
+  if (!options.thumbnail) return result;
+  try {
+    const { w, h } = calcSize(result.width, result.height, 176, 176);
+    const thumbnail = await createImageBitmap(result.previewBlob ?? result.blob, { resizeWidth: w, resizeHeight: h });
+    try {
+      return { ...result, thumbnail: await canvasToBlob(renderImage(thumbnail, w, h), 'image/webp', 0.72) };
+    } finally {
+      thumbnail.close();
+    }
+  } catch {
+    return result;
+  }
 }
 
 async function processPreset(bitmap, options) {

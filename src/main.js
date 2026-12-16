@@ -1,3 +1,9 @@
+import { batchEntries, batchSummaryRows } from './batch/archive-entries.js';
+import { createBatchWorkflowRunner, deduplicateBatchByHash, exportBatchSummaryCsv, exportBatchSummaryJson } from './batch/workflow-runner.js';
+import { computeBatchTotalTarget, splitIntoMultipartZips } from './batch/zip-splitter.js';
+import { createDirectoryWatcher, isFileSystemAccessSupported, pickOutputDirectory, writeFilesToDirectory } from './batch/fs-opfs.js';
+import { bindBatchWorkflow } from './ui/batch-workflow.js';
+import { bindBatchGrid } from './ui/batch-grid.js';
 import { canvasToBlob, renderImage } from './core/compressor.js';
 import { decodeImage, validateImageFile, VIDEO_INPUT_TYPES } from './core/decoder.js';
 import { readProjectConfig, readQueryConfig, toRequestedFormat } from './core/project-settings.js';
@@ -6,8 +12,8 @@ import { calcPercentSize, DEFAULT_MAX_DIMENSION } from './core/resizer.js';
 import { ANIMATION_OUTPUTS } from './codecs/formats.js';
 import { ADDITIONAL_OUTPUTS } from './core/process-image.js';
 import { formatLabel } from './core/converter.js';
-import { runCompressionJob, runDecodeJob, runWithConcurrency } from './core/worker-client.js';
-import { createZipBlob } from './core/zip.js';
+import { runCompressionFile, runCompressionJob, runDecodeJob, runFingerprintJob, runWithConcurrency } from './core/worker-client.js';
+import { createZipBlob, zipArchiveSize } from './core/zip.js';
 import { bindDeveloperTools } from './ui/developer-tools.js';
 import { bindImageAnalysis } from './ui/image-analysis.js';
 import { bindPlatformPresets } from './ui/platform-presets.js';
@@ -18,7 +24,8 @@ import { calcSavingsPercent, formatBytes, toBytes } from './utils/format-bytes.j
 import { buildOutputFilename, downloadBlob } from './utils/download.js';
 import { clearHistoryEntries, getHistoryEntries, saveHistoryEntry } from './utils/history.js';
 
-const MAX_BATCH_FILES = 20;
+const MAX_BATCH_FILES = 200;
+const batchField = (id) => document.getElementById(`batch-${id}`);
 
 const els = {
   dropzone: document.getElementById('dropzone'),
@@ -89,6 +96,8 @@ const state = {
   items: [], // Array of { id, file, mimeType, originalUrl, width, height, outputBlob, outputUrl, outputWidth, outputHeight, outputFormat, quality, status, error }
   selectedIndex: 0,
   isProcessing: false,
+  runner: null,
+  exporting: false,
   isLoading: false,
   pendingFiles: null,
   targetLimits: {},
@@ -110,9 +119,24 @@ const selectedPlatformPreset = bindPlatformPresets(els.panelPreset, () => {
   if (state.mode === 'preset') scheduleAutoRecompress();
 });
 
+const batchGrid = bindBatchGrid(els.batchSection, {
+  getItems: () => state.items,
+  getActive: getSelectedItem,
+  onOpen: (id) => openBatchItem(id),
+  onSelectionChange: renderBatchGrid
+});
+
+const workflowSettings = bindBatchWorkflow(batchField('workflow'), () => state.items);
+
 function revokeItemUrls(item) {
+  releaseComparisonUrls(item);
+  if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl);
+}
+
+function releaseComparisonUrls(item) {
   if (item.originalUrl) URL.revokeObjectURL(item.originalUrl);
   if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
+  item.originalUrl = item.outputUrl = null;
 }
 
 function getSelectedItem() {
@@ -222,6 +246,8 @@ function renderSelectedItem() {
   if (!item) return;
 
   imageAnalysis.reset();
+  if (!item.originalUrl && item.originalPreview) item.originalUrl = URL.createObjectURL(item.originalPreview);
+  if (!item.outputUrl && item.outputPreview) item.outputUrl = URL.createObjectURL(item.outputPreview);
   comparator.setImages(item.originalUrl, item.outputUrl || item.originalUrl);
 
   els.statOriginal.textContent = formatBytes(item.file.size);
@@ -255,7 +281,7 @@ function renderSelectedItem() {
     }
   } else {
     els.statOutput.textContent = item.status === 'processing' ? 'Comprimindo...' : '—';
-    els.statOutputMeta.textContent = 'Aguardando';
+    els.statOutputMeta.textContent = item.error || 'Aguardando';
     els.statSavings.textContent = '—';
     els.statQualityInfo.textContent = '—';
     els.badgeAfter.textContent = 'Depois';
@@ -269,253 +295,309 @@ function renderSelectedItem() {
 }
 
 function renderBatchGrid() {
-  if (state.items.length <= 1) {
-    els.batchSection.hidden = true;
-    return;
-  }
+  els.batchSection.hidden = state.items.length < 2;
+  if (els.batchSection.hidden) return;
 
-  els.batchSection.hidden = false;
+  const done = state.items.filter(({ status }) => status === 'done');
+  const errors = state.items.filter(({ status }) => status === 'error').length;
+  const pending = state.items.filter(({ status }) => status === 'pending' || status === 'cancelled').length;
+  const selected = batchGrid.selected();
   els.batchTitle.textContent = `Lote de imagens (${state.items.length}/${MAX_BATCH_FILES})`;
+  const oversized = done.filter(({ targetMissed }) => targetMissed).length;
+  const originals = done.reduce((bytes, { file }) => bytes + file.size, 0);
+  const primaryBytes = done.reduce((bytes, { outputBlob }) => bytes + outputBlob.size, 0);
+  els.batchSummary.textContent = `${done.length} concluídas de ${state.items.length}` +
+    (errors ? ` · ${errors} com erro` : '') + (oversized ? ` · ${oversized} acima do alvo` : '') +
+    (done.length ? ` · ${formatBytes(originals)} → ${formatBytes(primaryBytes)}` : '');
+  els.downloadZipBtn.disabled = state.isProcessing || state.exporting || !done.length;
+  els.batchProgress.style.width = `${Math.round((done.length + errors) * 100 / state.items.length)}%`;
+  batchField('pause').disabled = !state.runner;
+  batchField('pause').textContent = state.runner?.state.paused ? 'Retomar' : 'Pausar';
+  batchField('cancel').disabled = !state.runner || state.runner.state.cancelled;
+  batchField('retry').disabled = state.isProcessing || !(pending || errors || oversized);
+  batchField('remove').disabled = state.isProcessing || !selected.length;
+  batchField('priority').disabled = !selected.length;
+  batchField('override').disabled = state.isProcessing || !selected.length;
+  batchField('clear-overrides').disabled = state.isProcessing || !selected.some((item) => item.settings);
+  batchField('deduplicate').disabled = state.isProcessing || state.isLoading;
+  batchField('similar').disabled = state.isProcessing || state.isLoading;
+  batchField('export-folder').disabled = state.isProcessing || state.exporting || !done.length;
+  batchGrid.render();
+}
 
-  const doneCount = state.items.filter((it) => it.status === 'done').length;
-  const totalOrig = state.items.reduce((s, it) => s + it.file.size, 0);
-  const totalOut = state.items.reduce((s, it) => s + (it.outputBlob ? it.outputBlob.size : 0), 0);
+function openBatchItem(id) {
+  const index = state.items.findIndex((item) => item.id === id);
+  if (index < 0) return;
+  const previous = getSelectedItem();
+  if (previous && previous.id !== id) releaseComparisonUrls(previous);
+  state.selectedIndex = index;
+  comparator.resetZoom();
+  renderSelectedItem();
+  renderBatchGrid();
+  const item = getSelectedItem();
+  void prepareItemPreview(item).then(() => {
+    if (getSelectedItem() === item) renderSelectedItem();
+  }).catch(() => {});
+}
 
-  if (doneCount === state.items.length && totalOut > 0) {
-    const pct = calcSavingsPercent(totalOrig, totalOut).toFixed(1);
-    els.batchSummary.textContent = `${doneCount} concluídas • ${formatBytes(totalOrig)} → ${formatBytes(totalOut)} (-${pct}%)`;
-  } else {
-    els.batchSummary.textContent = `${doneCount} de ${state.items.length} processadas`;
-  }
-
-  els.downloadZipBtn.disabled = state.isProcessing || doneCount === 0;
-
-  els.batchProgress.style.width = `${Math.round((doneCount / state.items.length) * 100)}%`;
-
-  els.batchGrid.innerHTML = '';
-  state.items.forEach((item, index) => {
-    const card = document.createElement('div');
-    card.className = `batch-item ${index === state.selectedIndex ? 'is-selected' : ''}`;
-    card.addEventListener('click', () => {
-      state.selectedIndex = index;
-      renderSelectedItem();
-      renderBatchGrid();
-    });
-
-    const img = document.createElement('img');
-    img.className = 'batch-thumb';
-    img.src = item.outputUrl || item.originalUrl;
-    img.alt = item.file.name;
-
-    const name = document.createElement('div');
-    name.className = 'batch-name';
-    name.textContent = item.file.name;
-
-    const meta = document.createElement('div');
-    meta.className = 'batch-meta';
-
-    if (item.status === 'done' && item.outputBlob) {
-      const pct = calcSavingsPercent(item.file.size, item.outputBlob.size).toFixed(0);
-      meta.innerHTML = `<span>${formatBytes(item.file.size)} → <strong>${formatBytes(item.outputBlob.size)}</strong></span><span style="color:var(--accent)">-${pct}%</span>`;
-    } else if (item.status === 'processing') {
-      meta.textContent = 'Processando...';
-    } else if (item.status === 'error') {
-      meta.innerHTML = `<span style="color:var(--danger)">Erro</span>`;
+function prepareItemPreview(item) {
+  if (item.previewReady) return Promise.resolve();
+  item.previewPromise ??= (async () => {
+    if (VIDEO_INPUT_TYPES.has(item.mimeType)) {
+      const { captureVideoPoster } = await import('./ui/video-input.js');
+      const info = await captureVideoPoster(item.file);
+      Object.assign(item, { width: info.width, height: info.height, originalPreview: info.preview });
     } else {
-      meta.textContent = `${formatBytes(item.file.size)} • Na fila`;
+      const { bitmap, width, height, needsPreview } = await runDecodeJob(item.file);
+      try {
+        item.width = width;
+        item.height = height;
+        if (needsPreview) item.originalPreview = await canvasToBlob(renderImage(bitmap, 1024, 1024), 'image/png');
+      } finally {
+        bitmap.close();
+      }
     }
+    item.previewReady = true;
+    if (item.originalUrl && item.originalPreview !== item.file) {
+      URL.revokeObjectURL(item.originalUrl);
+      item.originalUrl = null;
+    }
+  })().finally(() => { item.previewPromise = null; });
+  return item.previewPromise;
+}
 
-    card.append(img, name, meta);
-    els.batchGrid.appendChild(card);
+async function executeImage(item, mode, options, signal) {
+  signal.throwIfAborted();
+  const isAnimation = ANIMATION_OUTPUTS.has(options.requestedFormat);
+  const hasAnimationSource = isAnimation && ['image/gif', 'image/png', 'image/apng', 'image/webp'].includes(item.mimeType);
+  const isVideo = VIDEO_INPUT_TYPES.has(item.mimeType);
+  if (hasAnimationSource) return runCompressionJob(null, mode, { ...options, animationFile: item.file }, signal);
+
+  if (isVideo) {
+    await prepareItemPreview(item);
+    if (isAnimation) {
+      const { captureVideoFrames } = await import('./ui/video-input.js');
+      const capturedFrames = await captureVideoFrames(item.file, { ...options, signal });
+      return runCompressionJob(null, mode, { ...options, capturedFrames, poster: item.originalPreview }, signal);
+    }
+    return runCompressionFile(new File([item.originalPreview], 'quadro.png', { type: 'image/png' }),
+      mode, { ...options, originalType: 'image/png' }, signal);
+  }
+  return runCompressionFile(item.file, mode, options, signal);
+}
+
+function commitItemOutputs(item, outputs) {
+  const primary = outputs[0];
+  if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
+  if (item.thumbnailUrl) URL.revokeObjectURL(item.thumbnailUrl);
+  Object.assign(item, {
+    outputs,
+    width: item.width || primary.originalWidth || primary.width,
+    height: item.height || primary.originalHeight || primary.height,
+    outputBlob: primary.blob,
+    outputPreview: primary.previewBlob || primary.blob,
+    outputUrl: null,
+    thumbnailUrl: primary.thumbnail ? URL.createObjectURL(primary.thumbnail) : null,
+    outputWidth: primary.width,
+    outputHeight: primary.height,
+    outputFormat: primary.format,
+    quality: primary.quality,
+    codecId: primary.codecId,
+    frameCount: primary.frameCount,
+    entryCount: primary.entryCount,
+    dpi: primary.dpi,
+    targetMissed: outputs.some((output) => output.targetMissed),
+    status: 'done',
+    error: null
   });
 }
 
-async function compressSingleItem(item, { mode, options }) {
-  item.status = 'processing';
-
-  try {
-    const isAnimation = ANIMATION_OUTPUTS.has(options.requestedFormat);
-    const hasAnimationSource = isAnimation && ['image/gif', 'image/png', 'image/apng', 'image/webp'].includes(item.mimeType);
-    const isVideo = VIDEO_INPUT_TYPES.has(item.mimeType);
-    let capturedFrames;
-    if (isVideo && isAnimation) {
-      const { captureVideoFrames } = await import('./ui/video-input.js');
-      capturedFrames = await captureVideoFrames(item.file, options);
-    }
-    const decode = item.mimeType === 'image/heic' ? runDecodeJob : decodeImage;
-    const bitmap = hasAnimationSource || capturedFrames ? null :
-      (await decode(isVideo ? item.originalPreview : item.file)).bitmap;
-    const result = await runCompressionJob(bitmap, mode, {
-      ...options,
-      originalType: isVideo && !isAnimation ? 'image/png' : options.originalType,
-      animationFile: hasAnimationSource ? item.file : undefined,
-      capturedFrames,
-      poster: capturedFrames ? item.originalPreview : undefined
-    });
-
-    if (item.outputUrl) URL.revokeObjectURL(item.outputUrl);
-    item.outputBlob = result.blob;
-    item.outputPreview = result.previewBlob || result.blob;
-    item.outputUrl = URL.createObjectURL(item.outputPreview);
-    item.outputWidth = result.width;
-    item.outputHeight = result.height;
-    item.outputFormat = result.format;
-    item.quality = result.quality;
-    item.codecId = result.codecId;
-    item.frameCount = result.frameCount;
-    item.entryCount = result.entryCount;
-    item.dpi = result.dpi;
-    const targetBytes = options.preset?.maxBytes ?? options.targetBytes;
-    item.targetMissed = result.format !== 'application/zip' && Boolean(targetBytes && result.size > targetBytes);
-    item.status = 'done';
-
-    if (result.fallbackUsed) {
-      showToast('AVIF não suportado neste navegador; convertido para WebP automaticamente.', 'warning');
-    }
-
-    await saveHistoryEntry({
-      filename: buildOutputFilename(item.file.name, result.format, els.keepSuffix.checked),
-      originalSize: item.file.size,
-      outputSize: result.blob.size,
-      format: result.format,
-      width: result.width,
-      height: result.height,
-      timestamp: Date.now()
-    });
-  } catch (err) {
-    item.status = 'error';
-    item.error = err?.message || 'Falha ao comprimir';
-    showToast(`${item.file.name}: ${item.error}`, 'error');
-  }
+function withByteLimit(settings, target) {
+  if (!target) return settings;
+  const { options } = settings;
+  if (options.preset) return {
+    ...settings,
+    options: { ...options, preset: {
+      ...options.preset, maxBytes: Math.min(options.preset.maxBytes ?? Infinity, target)
+    } }
+  };
+  return { mode: 'target', options: { ...options, targetBytes: Math.min(options.targetBytes ?? Infinity, target) } };
 }
 
-async function compressAll() {
-  if (state.isLoading || state.isProcessing || state.items.length === 0) return;
-  const jobs = state.items.map((item) => ({ item, settings: readOptions(item) }));
+async function compressAll({ items = state.items } = {}) {
+  if (state.isLoading || state.isProcessing || state.exporting || items.length === 0) return;
+  const batch = state.items.length > 1;
+  const extraFormats = batch
+    ? ['jpeg', 'webp', 'png', 'avif'].filter((format) => batchField(`extra-${format}`).checked)
+      .map((format) => `image/${format}`)
+    : [];
+  const totalBudget = batch ? readBudget('total-budget') : 0;
+  const archiveExpected = els.archiveFormat.value;
+  if (totalBudget && archiveExpected !== 'zip') {
+    showToast('O alvo total está disponível para a exportação ZIP.', 'warning');
+    return;
+  }
+  const rename = readBatchRename();
+  const maxNameBytes = totalBudget ? Math.max(...items.map((item) =>
+    new TextEncoder().encode(item.relativePath || item.file.name).length
+  )) + (rename.pattern.length + rename.prefix.length + rename.suffix.length + rename.replace.length * 4) * 4 + 24 : 0;
+  const target = totalBudget
+    ? computeBatchTotalTarget(state.items.length * (1 + extraFormats.length), totalBudget, maxNameBytes).perImageTargetBytes
+    : null;
+  if (totalBudget && !target) {
+    showToast('O orçamento é pequeno demais para os cabeçalhos do ZIP. Aumente o limite.', 'warning');
+    return;
+  }
+  const jobs = new Map(items.map((item) => [item.id, {
+    item, settings: withByteLimit(item.settings ?? workflowSettings(item) ?? readOptions(item), target)
+  }]));
+  const historyWrites = [];
+  const runner = createBatchWorkflowRunner({
+    stepHandlers: {
+      async encode(_state, _step, entry, signal) {
+        const { item, settings } = jobs.get(entry.id);
+        item.status = 'processing';
+        renderBatchGrid();
+        const opts = { ...settings.options, thumbnail: batch };
+        const first = await executeImage(item, settings.mode, opts, signal);
+        const outputs = [first];
+        for (const format of extraFormats) {
+          if (outputs.some((output) => output.format === format)) continue;
+          const alternatePreset = opts.preset ? {
+            ...opts.preset, pack: false, outputOverride: format, progressive: false
+          } : undefined;
+          const alternate = withByteLimit({ mode: settings.mode, options: {
+            ...opts, requestedFormat: format, thumbnail: false, preset: alternatePreset
+          } }, target);
+          const output = await executeImage(item, alternate.mode, alternate.options, signal);
+          const limit = alternate.options.preset?.maxBytes ?? alternate.options.targetBytes;
+          output.targetMissed = Boolean(limit && output.blob.size > limit);
+          if (!outputs.some(({ format }) => format === output.format)) outputs.push(output);
+        }
+        signal.throwIfAborted();
+        const cap = opts.preset?.maxBytes ?? opts.targetBytes;
+        first.targetMissed = first.format !== 'application/zip' && Boolean(cap && first.blob.size > cap);
+        commitItemOutputs(item, outputs);
+        if (first.fallbackUsed) showToast('AVIF indisponível. A saída foi convertida para WebP.', 'warning');
+        historyWrites.push(saveHistoryEntry({
+          filename: buildOutputFilename(item.file.name, item.outputFormat, els.keepSuffix.checked),
+          originalSize: item.file.size, outputSize: item.outputBlob.size, format: item.outputFormat,
+          width: item.outputWidth, height: item.outputHeight, timestamp: Date.now()
+        }));
+        return { data: first.blob, outputSize: first.blob.size, width: first.width, height: first.height, format: first.format };
+      }
+    }
+  });
+  runner.enqueue(items.map((item) => ({ id: item.id, name: item.file.name, originalSize: item.file.size })));
+  state.runner = runner;
+  clearArchiveParts();
   state.recompressAfterJob = false;
   state.isProcessing = true;
   els.compressBtn.disabled = true;
-  els.downloadZipBtn.disabled = true;
+  renderBatchGrid();
 
   try {
-    await runWithConcurrency(
-      jobs,
-      async ({ item, settings }) => {
-        await compressSingleItem(item, settings);
-        renderSelectedItem();
-        renderBatchGrid();
-      },
-      2
-    );
-    await renderHistory();
-    if (state.items.every(({ status }) => status === 'done')) {
-      showToast(state.items.length > 1 ? 'Lote comprimido com sucesso!' : 'Imagem otimizada!', 'success');
+    const report = await runner.run({ onProgress({ item: execution }) {
+      const { item } = jobs.get(execution.id);
+      if (execution.status !== 'done') {
+        item.status = execution.status;
+        item.error = execution.error;
+        if (items.length === 1 && execution.status === 'error') showToast(item.error, 'error');
+      }
+      if (getSelectedItem() === item) renderSelectedItem();
+      renderBatchGrid();
+    } });
+    if (report.cancelled) {
+      for (const { id, status } of runner.getQueue()) {
+        if (status === 'pending') jobs.get(id).item.status = 'cancelled';
+      }
+    } else {
+      const errors = report.results.filter(({ status }) => status === 'error').length;
+      if (errors && items.length > 1) showToast(`${errors} arquivos apresentaram erro.`, 'warning');
+      else if (!errors) {
+        showToast(batch ? 'Lote processado.' : 'Imagem otimizada!', 'success');
+        if (batch && batchField('notification').checked && globalThis.Notification?.permission === 'granted') {
+          const registration = await navigator.serviceWorker?.getRegistration();
+          await registration?.showNotification('Pixlim', { body: `${items.length} arquivos processados.` }).catch(() => {});
+        }
+      }
     }
+    await Promise.allSettled(historyWrites);
+    await renderHistory();
   } finally {
+    state.runner = null;
     state.isProcessing = false;
     els.compressBtn.disabled = false;
+    renderSelectedItem();
     renderBatchGrid();
     if (state.pendingFiles) {
-      const files = state.pendingFiles;
-      state.pendingFiles = null;
-      void handleIncomingFiles(files);
+      runPendingImport();
     } else if (state.recompressAfterJob && state.items.length === 1) {
       scheduleAutoRecompress();
     }
   }
 }
 
-async function handleIncomingFiles(files) {
-  if (state.isProcessing || state.isLoading) {
-    state.pendingFiles = files;
+function makeBatchItem(file, mimeType, path, watchKey) {
+  return {
+    id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()),
+    file, mimeType, watchKey, relativePath: path || file.webkitRelativePath || file.name,
+    originalUrl: null, originalPreview: VIDEO_INPUT_TYPES.has(mimeType) ? null : file,
+    width: 0, height: 0, outputBlob: null, outputs: [],
+    outputUrl: null, thumbnailUrl: null, outputWidth: 0, outputHeight: 0, outputFormat: '',
+    status: 'pending', error: null
+  };
+}
+
+async function handleIncomingFiles(files, append = document.getElementById('append-batch').checked) {
+  if (state.isProcessing || state.isLoading || state.exporting) {
+    state.pendingFiles = {
+      files: append && state.pendingFiles ? [...state.pendingFiles.files, ...files] : files,
+      append: append && (state.pendingFiles?.append ?? true)
+    };
     return;
   }
-  const validFiles = [];
-  for (const file of files) {
+  const valid = [];
+  for (const entry of files) {
+    const file = entry.file || entry;
     const check = validateImageFile(file);
-    if (!check.valid) {
-      showToast(check.error, 'error', 5000);
-      continue;
-    }
-    if (check.warning) {
-      showToast(check.warning, 'warning', 4500);
-    }
-    validFiles.push({ file, mimeType: check.mimeType });
+    if (check.valid) valid.push(makeBatchItem(file, check.mimeType, entry.relativePath, entry.watchKey));
+    else if (files.length === 1) showToast(check.error, 'error');
   }
-
-  if (validFiles.length === 0) return;
-
-  const limited = validFiles.slice(0, MAX_BATCH_FILES);
-  if (validFiles.length > MAX_BATCH_FILES) {
-    showToast(`Máximo de ${MAX_BATCH_FILES} imagens por lote. As demais foram ignoradas.`, 'warning');
+  if (files.length > 1 && valid.length < files.length) {
+    showToast(`${files.length - valid.length} arquivos incompatíveis ou acima do limite foram ignorados.`, 'warning');
   }
+  if (!valid.length) return;
 
-  state.isLoading = true;
-  els.compressBtn.disabled = true;
-  state.items.forEach(revokeItemUrls);
-  state.items = [];
-  state.selectedIndex = 0;
+  const active = getSelectedItem();
+  const replacementKeys = new Set(valid.map(({ watchKey }) => watchKey).filter(Boolean));
+  const oldItems = append ? state.items.filter(({ watchKey }) => !replacementKeys.has(watchKey)) : [];
+  const capacity = MAX_BATCH_FILES - oldItems.length;
+  const added = valid.slice(0, capacity);
+  if (added.length < valid.length) showToast(`O lote tem capacidade para ${MAX_BATCH_FILES} arquivos.`, 'warning');
+  if (!added.length) return;
 
-  for (const { file, mimeType } of limited) {
-    let preview = file;
-    let width = 0;
-    let height = 0;
-    try {
-      if (VIDEO_INPUT_TYPES.has(mimeType)) {
-        const { captureVideoPoster } = await import('./ui/video-input.js');
-        ({ width, height, preview } = await captureVideoPoster(file));
-      } else {
-        const decoded = await (mimeType === 'image/heic' ? runDecodeJob(file) : decodeImage(file));
-        try {
-          width = decoded.width;
-          height = decoded.height;
-          if (decoded.needsPreview) {
-            preview = await canvasToBlob(renderImage(decoded.bitmap, 1024, 1024), 'image/png');
-          }
-        } finally {
-          decoded.bitmap.close();
-        }
-      }
-    } catch {
-      // Fallback dimensions if decode fails early
-    }
-
-    state.items.push({
-      id: crypto.randomUUID ? crypto.randomUUID() : String(Math.random()),
-      file,
-      mimeType,
-      originalPreview: preview,
-      originalUrl: URL.createObjectURL(preview),
-      width,
-      height,
-      outputBlob: null,
-      outputUrl: null,
-      outputWidth: 0,
-      outputHeight: 0,
-      outputFormat: '',
-      quality: 0.8,
-      status: 'pending',
-      error: null
+  if (!append) {
+    state.items.forEach(revokeItemUrls);
+    state.items = added;
+    state.selectedIndex = 0;
+  } else {
+    const replacementIds = new Set(added.map(({ watchKey }) => watchKey).filter(Boolean));
+    state.items = state.items.filter((item) => {
+      if (!replacementIds.has(item.watchKey)) return true;
+      revokeItemUrls(item);
+      return false;
     });
+    state.items.push(...added);
+    state.selectedIndex = Math.max(0, state.items.indexOf(active));
   }
-
+  clearArchiveParts();
   if (state.items.some(({ mimeType }) => VIDEO_INPUT_TYPES.has(mimeType)) &&
-      !ANIMATION_OUTPUTS.has(els.outputFormat.value)) {
-    els.outputFormat.value = 'webp-animation';
-  }
+      !ANIMATION_OUTPUTS.has(els.outputFormat.value)) els.outputFormat.value = 'webp-animation';
   els.dropzone.classList.add('is-compact');
   els.workspace.hidden = false;
-  comparator.resetZoom();
-  renderSelectedItem();
-  renderBatchGrid();
-
-  state.isLoading = false;
-  if (state.pendingFiles) {
-    const nextFiles = state.pendingFiles;
-    state.pendingFiles = null;
-    if (await handleIncomingFiles(nextFiles)) return true;
-  }
-  await compressAll();
+  openBatchItem(getSelectedItem().id);
+  await compressAll({ items: added });
   return true;
 }
 
@@ -779,37 +861,269 @@ els.downloadBtn.addEventListener('click', () => {
   downloadBlob(item.outputBlob, filename);
 });
 
-els.downloadZipBtn.addEventListener('click', async () => {
-  const ready = state.items.filter((it) => it.status === 'done' && it.outputBlob);
-  if (ready.length === 0) return;
+function clearArchiveParts() {
+  const container = batchField('parts');
+  for (const link of container.querySelectorAll('[download]')) URL.revokeObjectURL(link.href);
+  container.replaceChildren();
+}
 
-  els.downloadZipBtn.disabled = true;
-  const archive = els.archiveFormat.value;
-  els.downloadZipBtn.textContent = 'Gerando arquivo…';
+function readBudget(name) {
+  const mb = Number(batchField(name).value);
+  return Number.isFinite(mb) && mb > 0 && mb <= 4095 ? Math.round(mb * 1024 * 1024) : 0;
+}
 
+function readBatchRename() {
+  return {
+    pattern: batchField('rename-pattern').value.trim(),
+    seqStart: Math.max(0, Math.min(1000000, Math.floor(Number(batchField('sequence').value)) || 0)),
+    prefix: batchField('prefix').value,
+    suffix: batchField('suffix').value,
+    find: batchField('find').value,
+    replace: batchField('replace').value,
+    lowercase: batchField('lowercase').checked,
+    slugify: batchField('slug').checked
+  };
+}
+
+function getBatchEntries() {
+  return batchEntries(state.items, { rename: readBatchRename(), keepSuffix: els.keepSuffix.checked });
+}
+
+function runPendingImport() {
+  if (!state.pendingFiles || state.isProcessing || state.isLoading || state.exporting) return;
+  const { files, append } = state.pendingFiles;
+  state.pendingFiles = null;
+  void handleIncomingFiles(files, append);
+}
+
+document.getElementById('folder-input').addEventListener('change', (event) => {
+  const files = Array.from(event.target.files);
+  event.target.value = '';
+  if (files.length) void handleIncomingFiles(files);
+});
+
+batchField('pause').addEventListener('click', () => {
+  if (!state.runner) return;
+  if (state.runner.state.paused) state.runner.resume();
+  else state.runner.pause();
+  renderBatchGrid();
+});
+batchField('cancel').addEventListener('click', () => {
+  state.runner?.cancel();
+  renderBatchGrid();
+});
+batchField('retry').addEventListener('click', () => {
+  void compressAll({ items: state.items.filter((item) => item.status !== 'done' || item.targetMissed) });
+});
+
+function removeBatchItems(items) {
+  const removed = new Set(items.map(({ id }) => id));
+  const active = getSelectedItem();
+  for (const item of items) revokeItemUrls(item);
+  state.items = state.items.filter(({ id }) => !removed.has(id));
+  state.selectedIndex = Math.max(0, state.items.indexOf(active));
+  if (!state.items.length) {
+    els.workspace.hidden = true;
+    els.dropzone.classList.remove('is-compact');
+    comparator.setImages(null, null);
+  } else {
+    openBatchItem(getSelectedItem().id);
+  }
+  clearArchiveParts();
+  renderBatchGrid();
+}
+
+batchField('remove').addEventListener('click', () => removeBatchItems(batchGrid.selected()));
+batchField('priority').addEventListener('click', () => {
+  const active = getSelectedItem();
+  const items = batchGrid.selected();
+  const picked = new Set(items);
+  for (const item of [...items].reverse()) state.runner?.prioritize(item.id);
+  state.items = [...items, ...state.items.filter((item) => !picked.has(item))];
+  state.selectedIndex = Math.max(0, state.items.indexOf(active));
+  renderBatchGrid();
+});
+batchField('override').addEventListener('click', () => {
+  const items = batchGrid.selected();
+  for (const item of items) item.settings = readOptions(item);
+  showToast(`Ajustes individuais salvos em ${items.length} arquivos.`, 'success');
+  renderBatchGrid();
+});
+batchField('clear-overrides').addEventListener('click', () => {
+  for (const item of batchGrid.selected()) item.settings = undefined;
+  renderBatchGrid();
+});
+batchField('deduplicate').addEventListener('click', async () => {
+  if (state.isLoading || state.isProcessing) return;
+  state.isLoading = true;
+  els.compressBtn.disabled = true;
+  renderBatchGrid();
   try {
-    const entries = ready.map((it) => ({
-      name: buildOutputFilename(it.file.name, it.outputFormat, els.keepSuffix.checked),
-      data: it.outputBlob
-    }));
+    const { duplicates } = await deduplicateBatchByHash(state.items.map((item) => ({
+      name: item.relativePath || item.file.name, data: item.file, item
+    })));
+    removeBatchItems(duplicates.map(({ item }) => item.item));
+    showToast(`${duplicates.length} duplicatas encontradas.`, 'success');
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    state.isLoading = false;
+    els.compressBtn.disabled = false;
+    renderBatchGrid();
+    runPendingImport();
+  }
+});
+batchField('similar').addEventListener('click', async () => {
+  if (state.isLoading || state.isProcessing) return;
+  state.isLoading = true;
+  els.compressBtn.disabled = true;
+  renderBatchGrid();
+  const active = getSelectedItem();
+  try {
+    const { groupSimilarImages } = await import('./batch/similarity.js');
+    await runWithConcurrency(state.items, async (item) => {
+      if (item.fingerprint || VIDEO_INPUT_TYPES.has(item.mimeType)) return;
+      try { item.fingerprint = await runFingerprintJob(item.file); } catch { /* Keep unsupported items ungrouped. */ }
+    }, 4);
+    const groups = groupSimilarImages(state.items);
+    state.items = groups.flat();
+    state.selectedIndex = Math.max(0, state.items.indexOf(active));
+    let sequence = 0;
+    for (const group of groups) {
+      const label = group.length > 1 ? ++sequence : null;
+      for (const item of group) item.visualGroup = label;
+    }
+    showToast(`${sequence} grupos aproximados encontrados.`, 'success');
+  } finally {
+    state.isLoading = false;
+    els.compressBtn.disabled = false;
+    renderBatchGrid();
+    runPendingImport();
+  }
+});
+
+let watchedFolder;
+const watchButton = document.getElementById('watch-folder');
+const watchStatus = document.getElementById('watch-folder-status');
+watchButton.hidden = !isFileSystemAccessSupported();
+watchButton.addEventListener('click', async () => {
+  if (watchedFolder) {
+    watchedFolder.stop();
+    watchedFolder = null;
+    watchButton.textContent = 'Monitorar pasta';
+    watchStatus.textContent = 'Monitoramento encerrado.';
+    return;
+  }
+  watchButton.disabled = true;
+  try {
+    const folder = await pickOutputDirectory({ mode: 'read' });
+    const id = crypto.randomUUID();
+    const watcher = createDirectoryWatcher(folder, {
+      extensions: ['jpeg', 'jpg', 'png', 'webp', 'avif', 'gif', 'bmp', 'apng', 'jxl', 'heic', 'heif', 'tif', 'tiff', 'qoi', 'tga', 'ppm', 'pgm', 'pbm', 'ico', 'cur'],
+      onNewFiles: async (entries) => {
+        if (watchedFolder !== watcher) return;
+        await handleIncomingFiles(entries.map((entry) => ({
+          ...entry, relativePath: `${folder.name}/${entry.relativePath}`, watchKey: `${id}/${entry.relativePath}`
+        })), true);
+      },
+      onError: (error) => { watchStatus.textContent = error.message; }
+    });
+    watchedFolder = watcher;
+    watchButton.textContent = 'Parar monitoramento';
+    watchStatus.textContent = `Monitorando ${folder.name}.`;
+    watcher.start();
+    void watcher.scanOnce().catch((error) => { watchStatus.textContent = error.message; });
+  } catch (error) {
+    if (error.name !== 'AbortError') watchStatus.textContent = error.message;
+  } finally {
+    watchButton.disabled = false;
+  }
+});
+
+batchField('notification').closest('label').hidden = !globalThis.Notification;
+batchField('notification').addEventListener('change', async (event) => {
+  if (event.target.checked && await Notification.requestPermission() !== 'granted') event.target.checked = false;
+});
+batchField('export-folder').hidden = !isFileSystemAccessSupported();
+batchField('export-folder').addEventListener('click', async () => {
+  const entries = getBatchEntries();
+  if (!entries.length || state.exporting) return;
+  state.exporting = true;
+  renderBatchGrid();
+  try {
+    const destination = await pickOutputDirectory();
+    const name = `pixlim-${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomUUID().slice(0, 8)}`;
+    const folder = await destination.getDirectoryHandle(name, { create: true });
+    const written = await writeFilesToDirectory(folder, entries);
+    showToast(`${written.length} arquivos salvos na pasta ${name}.`, 'success');
+  } catch (error) {
+    if (error.name !== 'AbortError') showToast(error.message, 'error');
+  } finally {
+    state.exporting = false;
+    renderBatchGrid();
+    runPendingImport();
+  }
+});
+
+for (const [format, exportSummary] of [['csv', exportBatchSummaryCsv], ['json', exportBatchSummaryJson]]) {
+  batchField(`summary-${format}`).addEventListener('click', () => {
+    const rows = batchSummaryRows(state.items, getBatchEntries());
+    downloadBlob(new Blob([exportSummary(rows)], { type: format === 'json' ? 'application/json' : 'text/csv' }),
+      `pixlim-lote.${format}`);
+  });
+}
+
+els.downloadZipBtn.addEventListener('click', async () => {
+  const entries = getBatchEntries();
+  if (!entries.length || state.exporting) return;
+  const archive = els.archiveFormat.value;
+  const totalBudget = readBudget('total-budget');
+  const partBudget = readBudget('part-budget');
+
+  state.exporting = true;
+  renderBatchGrid();
+  const partsElement = batchField('parts');
+  clearArchiveParts();
+  els.downloadZipBtn.textContent = 'Gerando arquivo…';
+  try {
+    if (archive === 'zip' && totalBudget && zipArchiveSize(entries) > totalBudget) {
+      throw new Error('O ZIP excede o orçamento total. Reprocesse todo o lote com um alvo menor por imagem ou aumente o orçamento.');
+    }
+    if (archive === 'zip' && partBudget) {
+      const parts = await splitIntoMultipartZips(entries, { maxPartBytes: partBudget });
+      for (const part of parts) {
+        const control = document.createElement(part.oversizedSingleFile ? 'span' : 'a');
+        control.className = 'chip-btn';
+        control.textContent = `Parte ${part.partNumber} · ${formatBytes(part.size)}`;
+        if (part.oversizedSingleFile) {
+          control.textContent += ' · acima do limite';
+        } else {
+          control.href = URL.createObjectURL(part.blob);
+          control.download = part.fileName;
+        }
+        partsElement.append(control);
+      }
+      return;
+    }
     let blob;
     if (archive === 'zip') {
       blob = await createZipBlob(entries);
     } else {
       const { createTar, createTarGz } = await import('./codecs/tar.js');
-      const files = await Promise.all(entries.map(async ({ name, data }) => ({
-        name, data: new Uint8Array(await data.arrayBuffer())
-      })));
+      const files = [];
+      for (const { name, data } of entries) files.push({ name, data: new Uint8Array(await data.arrayBuffer()) });
       const bytes = archive === 'tar' ? createTar(files) : await createTarGz(files);
       blob = new Blob([bytes], { type: archive === 'tar' ? 'application/x-tar' : 'application/gzip' });
     }
     downloadBlob(blob, `pixlim-otimizadas.${archive}`);
-    showToast(`Arquivo gerado com ${entries.length} imagens!`, 'success');
+    showToast(`Arquivo gerado com ${entries.length} arquivos.`, 'success');
   } catch (err) {
-    showToast(`Erro ao gerar o arquivo: ${err?.message || err}`, 'error');
+    showToast(`Erro ao gerar o arquivo: ${err.message}`, 'error');
   } finally {
-    els.downloadZipBtn.disabled = false;
+    state.exporting = false;
     els.downloadZipBtn.textContent = 'Baixar lote';
+    renderBatchGrid();
+    runPendingImport();
   }
 });
 

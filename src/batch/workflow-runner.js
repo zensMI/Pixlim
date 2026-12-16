@@ -16,12 +16,14 @@ const VALID_STEP_TYPES = new Set([
 
 /**
  * Determine optimal worker pool concurrency based on hardwareConcurrency (Feature 302).
- * @param {{ hardwareConcurrency?: number }} [nav]
+ * @param {{ hardwareConcurrency?: number, deviceMemory?: number }} [nav]
  * @returns {number}
  */
 export function getOptimalWorkerConcurrency(nav = globalThis.navigator) {
   const cores = Number(nav?.hardwareConcurrency) || 4;
-  return Math.min(8, Math.max(1, cores - 1 || 1));
+  const memory = Number(nav?.deviceMemory) || 4;
+  const capacity = memory <= 2 ? 1 : memory <= 4 ? 2 : 4;
+  return Math.min(capacity, Math.max(1, cores - 1));
 }
 
 /**
@@ -162,8 +164,9 @@ export function filterBatchItems(items, criteria = {}) {
  */
 export function exportBatchSummaryCsv(results) {
   const escapeCsv = (val) => {
-    const str = String(val ?? '');
-    return /[",\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    const raw = String(val ?? '');
+    const str = /^[\s]*[=+@-]/.test(raw) ? `'${raw}` : raw;
+    return /[",\r\n]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
   };
 
   const header = 'original_name,output_name,original_bytes,output_bytes,saved_bytes,savings_percent,format,status';
@@ -176,9 +179,9 @@ export function exportBatchSummaryCsv(results) {
       escapeCsv(r.originalName),
       escapeCsv(r.outputName),
       orig,
-      out,
-      saved,
-      pct,
+      r.outputSize == null ? '' : out,
+      r.outputSize == null ? '' : saved,
+      r.outputSize == null ? '' : pct,
       escapeCsv(r.format || ''),
       escapeCsv(r.status || 'done')
     ].join(',');
@@ -192,7 +195,7 @@ export function exportBatchSummaryCsv(results) {
  * @param {Array<{ originalName: string, outputName: string, originalSize: number, outputSize: number, format?: string, status: string }>} results
  */
 export function exportBatchSummaryJson(results) {
-  const totalOriginalBytes = results.reduce((sum, r) => sum + (Number(r.originalSize) || 0), 0);
+  const totalOriginalBytes = results.reduce((sum, r) => sum + (r.outputSize == null ? 0 : Number(r.originalSize) || 0), 0);
   const totalOutputBytes = results.reduce((sum, r) => sum + (Number(r.outputSize) || 0), 0);
   const totalSavedBytes = Math.max(0, totalOriginalBytes - totalOutputBytes);
   const totalSavingsPercent =
@@ -277,6 +280,7 @@ export function createBatchWorkflowRunner(options = {}) {
   const queue = [];
   let paused = false;
   let cancelled = false;
+  let activeController = null;
   /** @type {Array<() => void>} */
   let resumeWaiters = [];
 
@@ -328,7 +332,7 @@ export function createBatchWorkflowRunner(options = {}) {
 
       const handler = stepHandlers[effectiveStep.type] || effectiveStep.run;
       if (typeof handler === 'function') {
-        const next = await handler(state, effectiveStep, entry);
+        const next = await handler(state, effectiveStep, entry, activeController.signal);
         if (next && typeof next === 'object') {
           state = { ...state, ...next };
         }
@@ -343,6 +347,7 @@ export function createBatchWorkflowRunner(options = {}) {
       }
     }
 
+    activeController.signal.throwIfAborted();
     const outputSize =
       state.outputSize ??
       state.data?.byteLength ??
@@ -437,6 +442,7 @@ export function createBatchWorkflowRunner(options = {}) {
 
     cancel() {
       cancelled = true;
+      activeController?.abort();
       this.resume();
     },
 
@@ -462,6 +468,8 @@ export function createBatchWorkflowRunner(options = {}) {
         onProgress
       } = runOpts;
 
+      if (activeController) throw new Error('O lote já está em processamento.');
+      activeController = new AbortController();
       cancelled = false;
 
       const targets = queue.filter((item) => {
@@ -474,19 +482,20 @@ export function createBatchWorkflowRunner(options = {}) {
         return item.status === 'pending' || dryRun;
       });
 
-      let cursor = 0;
+      const remaining = new Set(targets);
       let completed = 0;
       const results = [];
 
       async function workerLoop() {
         while (true) {
-          if (cancelled) break;
-          await waitIfPaused();
+          // Let same-turn controls change the queue before any slot claims its next item.
+          await Promise.resolve();
+          while (paused && !cancelled) await waitIfPaused();
           if (cancelled) break;
 
-          const idx = cursor++;
-          if (idx >= targets.length) break;
-          const entry = targets[idx];
+          const entry = queue.find((item) => remaining.has(item));
+          if (!entry) break;
+          remaining.delete(entry);
 
           if (!dryRun) entry.status = 'processing';
 
@@ -563,13 +572,12 @@ export function createBatchWorkflowRunner(options = {}) {
 
       const poolSize = Math.min(concurrency, Math.max(1, targets.length));
       const workers = Array.from({ length: poolSize }, () => workerLoop());
-      await Promise.all(workers);
-
-      return {
-        cancelled,
-        dryRun,
-        results
-      };
+      try {
+        await Promise.all(workers);
+        return { cancelled, dryRun, results };
+      } finally {
+        activeController = null;
+      }
     }
   };
 }

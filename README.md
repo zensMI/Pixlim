@@ -18,7 +18,9 @@ Conversor e compressor de imagens **100% local, gratuito e sem backend**. Tudo r
 - **Análise local**: paleta dominante, SSIM e PSNR em uma amostra com proporção compatível e download de metadados JSON com SHA-256.
 - **Privacidade**: remoção automática de metadados EXIF/GPS, respeitando orientação antes da limpeza.
 - **Comparador Antes/Depois**: slider arrastável + Zoom 100%.
-- **Lote**: até 20 imagens com até dois processos simultâneos e download em ZIP, TAR ou TAR.GZ offline.
+- **Lote**: até 200 arquivos com decodificação sob demanda, paginação de 24 cartões e pool de até quatro Workers conforme o dispositivo. Inclui importação de pasta com preservação de subpastas, seleção múltipla, renomeação, prioridade, pausa, cancelamento e reprocessamento.
+- **Exportação de lote**: ZIP com orçamento total e partes individuais, TAR, TAR.GZ, formatos adicionais JPEG, WebP, PNG e AVIF e relatório CSV/JSON. Nos navegadores com File System Access, é possível monitorar uma pasta e exportar arquivos para uma nova pasta local.
+- **Workflows de lote**: etapas JSON de recorte, redimensionamento, nitidez, filtros e marca d’água, com estimativa de tamanho e aplicação a um lote. A deduplicação usa SHA-256 e o agrupamento visual compara hashes perceptuais.
 - **Ferramentas para desenvolvedores**: conjuntos de imagens responsivas com HTML, Astro, Next.js e CSS, atlas e grade de sprites, SVG para TSX/Vue, arte ASCII/Braille, pixels em JSON e C, Base64, mapa de links, imagens embutidas em documentos, Gzip/Brotli e orçamento de página com LCP simulado.
 - **PWA**: instalável e funcional offline após o primeiro carregamento. Os codecs WASM ficam disponíveis offline depois do primeiro uso de cada codec.
 

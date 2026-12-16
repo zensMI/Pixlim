@@ -1,3 +1,4 @@
+import { calcSize } from '../core/resizer.js';
 /**
  * Declarative, composable ImageData / Canvas processing pipeline with Undo/Redo & JSON serialization.
  */
@@ -115,6 +116,10 @@ function pickNum(params, ...keys) {
 const OPERATIONS = new Map([
   // Geometry
   ['resize', (img, p) => resize(img, p)],
+  ['resizeWithin', (img, p) => {
+    const { w, h } = calcSize(img.width, img.height, p.width, p.height);
+    return resize(img, { width: w, height: h, mode: 'stretch' });
+  }],
   ['crop', (img, p) => crop(img, p)],
   ['aspectRatio', (img, p) => cropToAspectRatio(img, p.ratio ?? p.aspect ?? '1:1', p)],
   ['cropToAspectRatio', (img, p) => cropToAspectRatio(img, p.ratio ?? p.aspect ?? '1:1', p)],

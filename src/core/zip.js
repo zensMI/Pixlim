@@ -14,11 +14,53 @@ for (let i = 0; i < 256; i++) {
  * @returns {number}
  */
 export function crc32(bytes) {
-  let crc = 0xffffffff;
+  return (updateCrc(0xffffffff, bytes) ^ 0xffffffff) >>> 0;
+}
+
+function updateCrc(crc, bytes) {
   for (let i = 0; i < bytes.length; i++) {
     crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
   }
-  return (crc ^ 0xffffffff) >>> 0;
+  return crc;
+}
+
+async function crc32Blob(blob) {
+  if (blob instanceof Uint8Array) return crc32(blob);
+  const reader = blob.stream().getReader();
+  let crc = 0xffffffff;
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) return (crc ^ 0xffffffff) >>> 0;
+      crc = updateCrc(crc, value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+export function uniqueZipEntries(files) {
+  const seen = new Set();
+  return files.map((file) => {
+    const original = file.name;
+    const dot = original.lastIndexOf('.');
+    const separator = original.lastIndexOf('/');
+    const stem = dot > separator + 1 ? original.slice(0, dot) : original;
+    const ext = dot > separator + 1 ? original.slice(dot) : '';
+    let name = original;
+    let sequence = 2;
+    while (seen.has(name)) name = `${stem}-${sequence++}${ext}`;
+    seen.add(name);
+    return { ...file, name };
+  });
+}
+
+export function zipEntrySize({ name, data }) {
+  return 76 + new TextEncoder().encode(name).length * 2 + (data.size ?? data.byteLength);
+}
+
+export function zipArchiveSize(files) {
+  return 22 + uniqueZipEntries(files).reduce((size, file) => size + zipEntrySize(file), 0);
 }
 
 /**
@@ -33,28 +75,16 @@ export async function createZipBlob(files) {
   const centralParts = [];
   let offset = 0;
 
-  // Deduplicate filenames inside the archive
-  const seenNames = new Map();
+  const entries = uniqueZipEntries(files);
+  if (entries.length > 65535 || zipArchiveSize(entries) > 0xffffffff) {
+    throw new Error('O arquivo excede o limite do ZIP padrão. Divida o lote em partes.');
+  }
 
-  for (const file of files) {
-    let entryName = file.name;
-    if (seenNames.has(entryName)) {
-      const count = seenNames.get(entryName) + 1;
-      seenNames.set(entryName, count);
-      const dot = entryName.lastIndexOf('.');
-      entryName = dot > 0 ? `${entryName.slice(0, dot)}-${count}${entryName.slice(dot)}` : `${entryName}-${count}`;
-    } else {
-      seenNames.set(entryName, 1);
-    }
-
-    const nameBytes = encoder.encode(entryName);
-    const dataBytes =
-      file.data instanceof Uint8Array
-        ? file.data
-        : new Uint8Array(await file.data.arrayBuffer());
-
-    const crc = crc32(dataBytes);
-    const size = dataBytes.length;
+  for (const { name, data } of entries) {
+    const nameBytes = encoder.encode(name);
+    if (nameBytes.length > 65535) throw new Error('Nome de arquivo longo demais para ZIP.');
+    const size = data.size ?? data.byteLength;
+    const crc = await crc32Blob(data);
 
     // Local File Header (30 bytes + filename)
     const localHeader = new Uint8Array(30 + nameBytes.length);
@@ -72,7 +102,7 @@ export async function createZipBlob(files) {
     lv.setUint16(28, 0, true);         // Extra field length
     localHeader.set(nameBytes, 30);
 
-    localParts.push(localHeader, dataBytes);
+    localParts.push(localHeader, data);
 
     // Central Directory Header (46 bytes + filename)
     const centralHeader = new Uint8Array(46 + nameBytes.length);

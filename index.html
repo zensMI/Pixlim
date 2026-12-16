@@ -44,9 +44,18 @@
         />
         <p class="dropzone-title">Arraste imagens aqui ou clique para selecionar</p>
         <p class="dropzone-sub">
-          Ou cole do clipboard (Ctrl+V) • JPG, PNG, WebP, AVIF, GIF, BMP, QOI, TGA, TIFF, ICO, CUR, JPEG XL, HEIC/HEIF e Netpbm • Vídeo MP4/WebM de até 15 s • Até 20 imagens por lote
+          Ou cole do clipboard (Ctrl+V) • JPG, PNG, WebP, AVIF, GIF, BMP, QOI, TGA, TIFF, ICO, CUR, JPEG XL, HEIC/HEIF e Netpbm • Vídeo MP4/WebM de até 15 s • Até 200 arquivos por lote
         </p>
       </section>
+
+      <div class="batch-ingest field-row">
+        <label class="btn btn-secondary">Abrir pasta
+          <input id="folder-input" class="sr-only" type="file" webkitdirectory multiple />
+        </label>
+        <button id="watch-folder" class="btn btn-secondary" type="button">Monitorar pasta</button>
+        <span id="watch-folder-status" class="stat-sub" role="status"></span>
+        <label class="checkbox-row"><input id="append-batch" type="checkbox" /> Adicionar ao lote atual</label>
+      </div>
 
       <details id="remote-source" class="card remote-source">
         <summary>Abrir imagem por URL</summary>
@@ -323,7 +332,7 @@
         <div class="batch-header">
           <div>
             <h2 class="section-title" id="batch-title">Lote de imagens</h2>
-            <span class="stat-sub" id="batch-summary">Pronto para processar</span>
+            <span class="stat-sub" id="batch-summary" role="status">Pronto para processar</span>
           </div>
           <div class="field-row">
             <select id="archive-format" class="select" aria-label="Formato do arquivo do lote">
@@ -338,6 +347,86 @@
         </div>
         <div class="progress-track">
           <div id="batch-progress" class="progress-fill"></div>
+        </div>
+        <div class="field-row batch-tools">
+          <label>Ordem
+            <select id="batch-sort" class="select">
+              <option value="">Ordem da fila</option><option value="name:asc">Nome</option>
+              <option value="originalSize:desc">Tamanho original</option><option value="savingsPercent:desc">Economia</option>
+              <option value="dimensions:desc">Dimensões</option><option value="status:asc">Status</option>
+            </select>
+          </label>
+          <label>Status
+            <select id="batch-status-filter" class="select">
+              <option value="">Todos</option><option value="pending">Na fila</option><option value="processing">Processando</option>
+              <option value="done">Concluídas no alvo</option><option value="oversize">Acima do alvo</option>
+              <option value="error">Erro</option><option value="cancelled">Cancelada</option>
+            </select>
+          </label>
+          <label>Formato<select id="batch-format-filter" class="select"><option value="">Todos</option></select></label>
+          <label>Tamanho máximo em KB<input id="batch-size-filter" class="input" type="number" min="1" /></label>
+        </div>
+        <div class="field-row batch-tools">
+          <button id="batch-pause" class="chip-btn" type="button" disabled>Pausar</button>
+          <button id="batch-cancel" class="chip-btn" type="button" disabled>Cancelar fila</button>
+          <button id="batch-retry" class="chip-btn" type="button" disabled>Reprocessar pendências</button>
+          <button id="batch-select-all" class="chip-btn" type="button">Selecionar filtradas</button>
+          <button id="batch-remove" class="chip-btn" type="button" disabled>Remover selecionadas</button>
+          <button id="batch-priority" class="chip-btn" type="button" disabled>Priorizar selecionadas</button>
+          <button id="batch-override" class="chip-btn" type="button" disabled>Aplicar ajustes às selecionadas</button>
+          <button id="batch-clear-overrides" class="chip-btn" type="button" disabled>Limpar ajustes individuais</button>
+        </div>
+        <details class="batch-options">
+          <summary>Gerenciar lote e exportação</summary>
+          <div class="developer-grid">
+            <label>Padrão de nome<input id="batch-rename-pattern" class="input" placeholder="{name}-otimizada" maxlength="160" /></label>
+            <label>Início da sequência<input id="batch-sequence" class="input" type="number" min="0" max="1000000" value="1" /></label>
+            <label>Prefixo<input id="batch-prefix" class="input" maxlength="40" /></label>
+            <label>Sufixo<input id="batch-suffix" class="input" maxlength="40" /></label>
+            <label>Texto a substituir<input id="batch-find" class="input" maxlength="80" /></label>
+            <label>Substituir por<input id="batch-replace" class="input" maxlength="80" /></label>
+            <label>Alvo total do ZIP em MB<input id="batch-total-budget" class="input" type="number" min="0.1" max="4095" step="0.1" /></label>
+            <label>Limite por parte ZIP em MB<input id="batch-part-budget" class="input" type="number" min="0.1" max="4095" step="0.1" /></label>
+          </div>
+          <p class="stat-sub">Use {seq} para numerar e {slug} para gerar nomes sem espaços ou acentos.</p>
+          <div class="field-row batch-tools">
+            <label class="checkbox-row"><input id="batch-lowercase" type="checkbox" /> Minúsculas</label>
+            <label class="checkbox-row"><input id="batch-slug" type="checkbox" /> Slug</label>
+            <label class="checkbox-row"><input id="batch-notification" type="checkbox" /> Notificar ao concluir</label>
+          </div>
+          <fieldset class="field-row batch-tools batch-formats">
+            <legend>Formatos adicionais</legend>
+            <label class="checkbox-row"><input id="batch-extra-jpeg" type="checkbox" /> JPEG</label>
+            <label class="checkbox-row"><input id="batch-extra-webp" type="checkbox" /> WebP</label>
+            <label class="checkbox-row"><input id="batch-extra-png" type="checkbox" /> PNG</label>
+            <label class="checkbox-row"><input id="batch-extra-avif" type="checkbox" /> AVIF</label>
+          </fieldset>
+          <div class="field-row batch-tools">
+            <button id="batch-similar" class="chip-btn" type="button">Agrupar parecidas</button>
+            <button id="batch-deduplicate" class="chip-btn" type="button">Remover duplicatas</button>
+            <button id="batch-export-folder" class="chip-btn" type="button">Salvar em pasta local</button>
+            <button id="batch-summary-csv" class="chip-btn" type="button">Baixar resumo CSV</button>
+            <button id="batch-summary-json" class="chip-btn" type="button">Baixar resumo JSON</button>
+          </div>
+          <div id="batch-parts" class="field-row batch-tools"></div>
+        </details>
+        <details class="batch-options" id="batch-workflow">
+          <summary>Workflow do lote</summary>
+          <label for="batch-workflow-json">Etapas em JSON</label>
+          <textarea id="batch-workflow-json" class="input code-field" rows="10" spellcheck="false"></textarea>
+          <div class="field-row batch-tools">
+            <label class="checkbox-row"><input id="batch-workflow-enabled" type="checkbox" /> Usar workflow ao processar</label>
+            <button id="batch-workflow-dry" class="chip-btn" type="button">Estimar tamanho</button>
+            <button id="batch-workflow-export" class="chip-btn" type="button">Baixar workflow</button>
+          </div>
+          <label for="batch-workflow-import">Importar workflow JSON</label>
+          <input id="batch-workflow-import" class="input" type="file" accept=".json,application/json" />
+          <p id="batch-workflow-status" class="stat-sub" role="status"></p>
+        </details>
+        <div class="field-row batch-tools" aria-label="Paginação do lote">
+          <button id="batch-previous" class="chip-btn" type="button">Anterior</button>
+          <span id="batch-page-label" class="stat-sub"></span>
+          <button id="batch-next" class="chip-btn" type="button">Próxima</button>
         </div>
         <div id="batch-grid" class="batch-grid"></div>
       </section>

@@ -73,12 +73,19 @@ export async function streamDataToFileHandle(fileHandle, data) {
 
     if (stream) {
       const reader = stream.getReader();
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
-        await writable.write(chunk);
-        bytesWritten += chunk.byteLength;
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          const chunk = value instanceof Uint8Array ? value : new Uint8Array(value);
+          await writable.write(chunk);
+          bytesWritten += chunk.byteLength;
+        }
+      } catch (error) {
+        await reader.cancel(error).catch(() => {});
+        throw error;
+      } finally {
+        reader.releaseLock();
       }
     } else if (typeof data === 'string') {
       const encoded = new TextEncoder().encode(data);
@@ -95,11 +102,12 @@ export async function streamDataToFileHandle(fileHandle, data) {
     } else {
       throw new Error('Tipo de dado não suportado para gravação em arquivo.');
     }
-  } finally {
     await writable.close();
+    return bytesWritten;
+  } catch (error) {
+    await writable.abort?.().catch(() => {});
+    throw error;
   }
-
-  return bytesWritten;
 }
 
 /**
@@ -180,7 +188,7 @@ export async function scanDirectoryFiles(dirHandle, options = {}) {
  * @param {{ intervalMs?: number, extensions?: string[], onNewFiles: (files: Array<any>) => void | Promise<void> }} options
  */
 export function createDirectoryWatcher(dirHandle, options) {
-  const { intervalMs = 2500, extensions, onNewFiles } = options;
+  const { intervalMs = 2500, extensions, onNewFiles, onError } = options;
   const seenFingerprints = new Map();
   let timer = null;
   let scanning = false;
@@ -212,7 +220,7 @@ export function createDirectoryWatcher(dirHandle, options) {
     start() {
       if (timer !== null) return;
       timer = setInterval(() => {
-        scanOnce().catch(() => {});
+        scanOnce().catch((error) => onError?.(error));
       }, intervalMs);
     },
     stop() {

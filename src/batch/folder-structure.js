@@ -36,7 +36,7 @@ export function normalizeRelativePath(rawPath) {
  */
 export function preserveFolderStructure(files, options = {}) {
   const { stripRootFolder = false, pattern = '{name}', seqStart = 1, date, ...renameOpts } = options;
-  const seenPaths = new Map();
+  const seenPaths = new Set();
 
   return files.map((file, idx) => {
     const rawRel = file.webkitRelativePath || file.relativePath || file.name;
@@ -62,19 +62,15 @@ export function preserveFolderStructure(files, options = {}) {
     const directory = dirSegments.join('/');
     let outputPath = directory ? `${directory}/${renamedFile}` : renamedFile;
 
-    const lowerKey = outputPath.toLowerCase();
-    if (seenPaths.has(lowerKey)) {
-      const count = seenPaths.get(lowerKey) + 1;
-      seenPaths.set(lowerKey, count);
-      const dot = outputPath.lastIndexOf('.');
-      const slash = outputPath.lastIndexOf('/');
-      outputPath =
-        dot > slash + 1
-          ? `${outputPath.slice(0, dot)}-${count}${outputPath.slice(dot)}`
-          : `${outputPath}-${count}`;
-    } else {
-      seenPaths.set(lowerKey, 1);
+    const dot = renamedFile.lastIndexOf('.');
+    const stem = dot > 0 ? renamedFile.slice(0, dot) : renamedFile;
+    const ext = dot > 0 ? renamedFile.slice(dot) : '';
+    let sequence = 2;
+    while (seenPaths.has(outputPath.toLowerCase())) {
+      const nextName = `${stem}-${sequence++}${ext}`;
+      outputPath = directory ? `${directory}/${nextName}` : nextName;
     }
+    seenPaths.add(outputPath.toLowerCase());
 
     return {
       source: file,

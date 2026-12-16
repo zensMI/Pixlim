@@ -629,3 +629,34 @@ it('turns a shared e-commerce link into a preset job with the requested output f
   assert.equal(job.options.preset.outputOverride, 'image/png');
   assert.throws(() => readQueryConfig('?maxWidth=Infinity'), /maxWidth/);
 });
+
+
+it('honors reprioritization in a paused batch and aborts the active handler on cancellation', async () => {
+  const started = [];
+  let notifyStarted;
+  const ready = new Promise((resolve) => { notifyStarted = resolve; });
+  const runner = createBatchWorkflowRunner({
+    concurrency: 1,
+    stepHandlers: {
+      encode: async (_state, _step, item, signal) => {
+        started.push(item.id);
+        notifyStarted();
+        await new Promise((_, reject) => {
+          signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+        });
+      }
+    }
+  });
+  runner.enqueue([{ id: 'first' }, { id: 'second' }]);
+  const result = runner.run();
+  runner.pause();
+  runner.prioritize('second');
+  runner.resume();
+  await ready;
+  assert.deepEqual(started, ['second']);
+  runner.cancel();
+  const report = await result;
+  assert.equal(report.cancelled, true);
+  assert.equal(report.results[0].status, 'cancelled');
+  assert.equal(runner.getQueue().find(({ id }) => id === 'first').status, 'pending');
+});

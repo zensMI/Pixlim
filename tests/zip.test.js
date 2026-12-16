@@ -34,3 +34,28 @@ describe('zip packager', () => {
     assert.ok(text.includes('foto-2.webp'));
   });
 });
+
+
+it('streams each stored Blob for its checksum and preserves unique names after collisions', async () => {
+  class StreamOnlyBlob extends Blob {
+    arrayBuffer() { throw new Error('The entire input Blob should not be loaded into an ArrayBuffer.'); }
+  }
+
+  const input = new StreamOnlyBlob([Uint8Array.of(1, 2, 3)]);
+  const blob = await createZipBlob([
+    { name: 'pasta/foto.png', data: input },
+    { name: 'pasta/foto.png', data: input },
+    { name: 'pasta/foto-2.png', data: input }
+  ]);
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const view = new DataView(bytes.buffer);
+  const names = [];
+  let offset = 0;
+  for (let i = 0; i < 3; i++) {
+    assert.equal(view.getUint32(offset + 14, true), crc32(Uint8Array.of(1, 2, 3)));
+    const length = view.getUint16(offset + 26, true);
+    names.push(new TextDecoder().decode(bytes.subarray(offset + 30, offset + 30 + length)));
+    offset += 30 + length + 3;
+  }
+  assert.equal(new Set(names).size, 3);
+});

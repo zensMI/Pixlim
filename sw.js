@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v18';
+const CACHE_NAME = 'pixlim-v20';
 const ASSETS = [
   './',
   './index.html',
@@ -13,6 +13,16 @@ const ASSETS = [
   './src/core/compressor.js',
   './src/core/animation-input.js',
   './src/core/animation-job.js',
+  './src/batch/archive-entries.js',
+  './src/batch/folder-structure.js',
+  './src/batch/rename-engine.js',
+  './src/batch/workflow-runner.js',
+  './src/batch/workflow-settings.js',
+  './src/ui/batch-workflow.js',
+  './src/batch/zip-splitter.js',
+  './src/batch/fs-opfs.js',
+  './src/batch/similarity.js',
+  './src/ui/batch-grid.js',
   './src/core/preset-image.js',
   './src/presets/index.js',
   './src/presets/platforms.js',

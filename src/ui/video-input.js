@@ -12,7 +12,7 @@ export async function captureVideoPoster(file) {
   });
 }
 
-export async function captureVideoFrames(file, { maxW = 720, maxH = 720, fps = 12 } = {}) {
+export async function captureVideoFrames(file, { maxW = 720, maxH = 720, fps = 12, signal } = {}) {
   return withVideo(file, async (video) => {
     const period = 1 / fps;
     const frameCount = Math.ceil(video.duration * fps);
@@ -28,9 +28,10 @@ export async function captureVideoFrames(file, { maxW = 720, maxH = 720, fps = 1
 
     const frames = [];
     for (let index = 0; index < frameCount; index++) {
+      signal?.throwIfAborted();
       const time = index * period;
       if (index > 0) {
-        await waitForVideo(video, 'seeked', () => { video.currentTime = time; });
+        await waitForVideo(video, 'seeked', () => { video.currentTime = time; }, signal);
       }
       ctx.drawImage(video, 0, 0, width, height);
       const { data } = ctx.getImageData(0, 0, width, height);
@@ -61,8 +62,9 @@ async function withVideo(file, process) {
   }
 }
 
-function waitForVideo(video, eventName, start) {
+function waitForVideo(video, eventName, start, signal) {
   return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
     const controller = new AbortController();
     const fail = (message) => {
       clearTimeout(timeout);
@@ -70,6 +72,11 @@ function waitForVideo(video, eventName, start) {
       reject(new Error(message));
     };
     const timeout = setTimeout(() => fail('O navegador demorou para decodificar o vídeo.'), 15000);
+    signal?.addEventListener('abort', () => {
+      clearTimeout(timeout);
+      controller.abort();
+      reject(signal.reason);
+    }, { signal: controller.signal });
     video.addEventListener(eventName, () => {
       clearTimeout(timeout);
       controller.abort();

@@ -1,39 +1,66 @@
-import { processImage } from './process-image.js';
+import { processWithThumbnail } from './process-image.js';
+import { getOptimalWorkerConcurrency } from '../batch/workflow-runner.js';
 
 const workerUrl = new URL('../workers/compress.worker.js', import.meta.url);
-
-let workerInstance = null;
+const workers = new Set();
+const waiting = [];
 let jobCounter = 0;
-const pendingJobs = new Map();
 
 function canUseWorker() {
   return typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined' &&
     workerUrl.origin === globalThis.location?.origin;
 }
 
-function getWorker() {
-  if (workerInstance) return workerInstance;
-  workerInstance = new Worker(workerUrl, { type: 'module' });
-  workerInstance.onmessage = (event) => {
-    const { id, ...payload } = event.data;
-    const job = pendingJobs.get(id);
-    if (!job) return;
-    pendingJobs.delete(id);
-    if (payload.ok) {
-      job.resolve(payload);
-    } else {
-      job.reject(new Error(payload.error || 'Erro no processamento.'));
-    }
+function finish(job, error, payload) {
+  job.signal?.removeEventListener('abort', job.abort);
+  if (error) job.reject(error);
+  else job.resolve(payload);
+}
+
+function removeWorker(slot) {
+  slot.job = null;
+  workers.delete(slot);
+  slot.worker.terminate();
+}
+
+function createSlot() {
+  const worker = new Worker(workerUrl, { type: 'module' });
+  const slot = { worker, job: null };
+  workers.add(slot);
+  worker.onmessage = ({ data }) => {
+    const job = slot.job;
+    if (!job || job.payload.id !== data.id) return;
+    slot.job = null;
+    const { id, ...payload } = data;
+    finish(job, payload.ok ? null : new Error(payload.error || 'Erro no processamento.'), payload);
+    pumpWorkers();
   };
-  workerInstance.onerror = (err) => {
-    for (const [, job] of pendingJobs) {
-      job.reject(new Error(err?.message || 'Worker falhou inesperadamente.'));
-    }
-    pendingJobs.clear();
-    workerInstance.terminate();
-    workerInstance = null;
+  const onError = (event) => {
+    const job = slot.job;
+    removeWorker(slot);
+    if (job) finish(job, new Error(event.message || 'Worker falhou inesperadamente.'));
+    pumpWorkers();
   };
-  return workerInstance;
+  worker.onerror = onError;
+  worker.onmessageerror = onError;
+  return slot;
+}
+
+function pumpWorkers() {
+  while (waiting.length > 0) {
+    let slot = [...workers].find((candidate) => !candidate.job);
+    if (!slot && workers.size >= getOptimalWorkerConcurrency()) return;
+    const job = waiting.shift();
+    try {
+      slot ??= createSlot();
+      slot.job = job;
+      job.slot = slot;
+      slot.worker.postMessage(job.payload, job.transfer);
+    } catch (error) {
+      if (slot) slot.job = null;
+      finish(job, error);
+    }
+  }
 }
 
 /**
@@ -44,12 +71,12 @@ function getWorker() {
  * @param {object} options
  * @returns {Promise<{ blob: Blob, size: number, width: number, height: number, quality: number, format: string, fallbackUsed: boolean, attempts: number, resizedDown: boolean }>}
  */
-export async function runCompressionJob(bitmap, mode, options) {
+export async function runCompressionJob(bitmap, mode, options, signal) {
   if (canUseWorker()) {
     const id = ++jobCounter;
     try {
       const transfer = bitmap ? [bitmap] : (options.capturedFrames?.frames.map(({ data }) => data.buffer) ?? []);
-      return await postJob({ id, bitmap, mode, options }, transfer);
+      return await postJob({ id, bitmap, mode, options }, transfer, signal);
     } catch (error) {
       bitmap?.close();
       throw error;
@@ -58,7 +85,8 @@ export async function runCompressionJob(bitmap, mode, options) {
 
   // Main-thread fallback for environments without OffscreenCanvas
   try {
-    return await processImage(bitmap, mode, options);
+    signal?.throwIfAborted();
+    return await processWithThumbnail(bitmap, mode, options);
   } finally {
     if (bitmap && typeof bitmap.close === 'function') {
       bitmap.close();
@@ -66,10 +94,28 @@ export async function runCompressionJob(bitmap, mode, options) {
   }
 }
 
-export async function runDecodeJob(file) {
-  if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'decode', file }, []);
+export async function runDecodeJob(file, signal) {
+  signal?.throwIfAborted();
+  if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'decode', file }, [], signal);
   const { decodeImage } = await import('./decoder.js');
   return decodeImage(file);
+}
+
+export async function runCompressionFile(file, mode, options, signal) {
+  signal?.throwIfAborted();
+  if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'compress-file', file, mode, options }, [], signal);
+  const decoded = await runDecodeJob(file, signal);
+  const result = await runCompressionJob(decoded.bitmap, mode, options, signal);
+  return { ...result, originalWidth: decoded.width, originalHeight: decoded.height };
+}
+
+export async function runFingerprintJob(file) {
+  if (canUseWorker()) {
+    const { fingerprint } = await postJob({ id: ++jobCounter, action: 'fingerprint', file }, []);
+    return fingerprint;
+  }
+  const { imageFingerprint } = await import('../batch/similarity.js');
+  return imageFingerprint(file);
 }
 
 export async function runDeveloperJob(request) {
@@ -78,11 +124,20 @@ export async function runDeveloperJob(request) {
   return runExportJob(request);
 }
 
-function postJob(payload, transfer) {
+function postJob(payload, transfer, signal) {
   return new Promise((resolve, reject) => {
-    const worker = getWorker();
-    worker.postMessage(payload, transfer);
-    pendingJobs.set(payload.id, { resolve, reject });
+    signal?.throwIfAborted();
+    const job = { payload, transfer, signal, resolve, reject, slot: null, abort: null };
+    job.abort = () => {
+      const index = waiting.indexOf(job);
+      if (index >= 0) waiting.splice(index, 1);
+      if (job.slot) removeWorker(job.slot);
+      finish(job, signal.reason ?? new DOMException('Processamento cancelado.', 'AbortError'));
+      pumpWorkers();
+    };
+    signal?.addEventListener('abort', job.abort, { once: true });
+    waiting.push(job);
+    pumpWorkers();
   });
 }
 
