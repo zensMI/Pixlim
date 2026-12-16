@@ -1,5 +1,5 @@
 import { createCanvas, renderImage } from '../core/compressor.js';
-import { classifySceneHeuristic } from '../ai/vision.js';
+import { classifySceneHeuristic, suggestAltTextAndFilenameHeuristic } from '../ai/vision.js';
 import { extractDominantPalette } from './color.js';
 import { computeHistogram, computeSSIM, computePSNR, computeWebHealthScore, detectUpscaleAndDoubleJpeg } from './metrics.js';
 
@@ -50,6 +50,14 @@ function sample(bitmap, w, h) {
   return ctx.getImageData(0, 0, canvas.width, canvas.height);
 }
 
+async function decodeCodes(pixels) {
+  const { prepareZXingModule, readBarcodes } = await import('../../public/codecs/zxing/reader.js');
+  const wasm = new URL('../../public/codecs/zxing/zxing_reader.wasm', import.meta.url);
+  prepareZXingModule({ overrides: { locateFile: () => wasm.href } });
+  const results = await readBarcodes(pixels);
+  return results.map(({ format, text }) => ({ format, text }));
+}
+
 export async function visualAudit({ source, result, file, info }) {
   const jpeg = file.type === 'image/jpeg';
   const header = jpeg ? await file.slice(0, 262144).arrayBuffer() : null;
@@ -75,7 +83,11 @@ export async function visualAudit({ source, result, file, info }) {
     const comparison = comparable ? sample(b, pixels.width, pixels.height) : null;
     return {
       original, output, defects,
+      codes: await decodeCodes(pixels).catch(() => null),
       scene: classifySceneHeuristic(pixels),
+      suggestion: suggestAltTextAndFilenameHeuristic(comparison ?? sample(b), {
+        outputWidth: info.width, outputHeight: info.height, extension: info.extension
+      }),
       palettes: [5, 6, 7, 8, 9, 10].map((count) => extractDominantPalette(pixels, count)),
       health: computeWebHealthScore(info),
       similarity: comparison ? {

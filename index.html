@@ -478,6 +478,18 @@
                 <button type="button" id="pixel-clear" class="chip-btn">Limpar pontos</button>
               </details>
               <p id="visual-scene"></p>
+              <p class="stat-sub">Rascunho baseado em cor, orientação e tipo de imagem. Descreva o assunto e o contexto antes de publicar.</p>
+              <label>Texto alternativo da saída
+                <textarea id="visual-alt" class="select" rows="3"></textarea>
+              </label>
+              <div class="field-row batch-tools">
+                <button id="visual-copy-alt" type="button" class="chip-btn">Copiar texto alternativo</button>
+                <button id="visual-copy-name" type="button" class="chip-btn">Copiar nome</button>
+                <span id="visual-name"></span>
+                <span id="visual-suggestion-status" role="status"></span>
+              </div>
+              <p>QR e códigos de barras do original</p>
+              <div id="visual-codes" dir="auto" style="white-space:pre-wrap;overflow-wrap:anywhere"></div>
               <p id="visual-alerts" role="status"></p>
               <p id="visual-health"></p>
               <div class="field-row batch-tools">

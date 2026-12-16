@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v42';
+const CACHE_NAME = 'pixlim-v43';
 const ASSETS = [
   './',
   './index.html',
@@ -117,6 +117,8 @@ const ASSETS = [
   './src/codecs/psd.js',
   './src/ui/svg-import.js',
   './src/ui/codec-settings.js',
+  './public/codecs/zxing/reader.js',
+  './public/codecs/zxing/zxing_reader.wasm',
   './public/codecs/psd/read.js',
   './public/codecs/raster/pixlim_raster.wasm',
   './src/codecs/wasm-codecs.js',

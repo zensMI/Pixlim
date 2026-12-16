@@ -2,11 +2,12 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from os import environ
 from shutil import which
 from threading import Thread
 from playwright.sync_api import sync_playwright
 
-handler = partial(SimpleHTTPRequestHandler, directory=str(Path(__file__).resolve().parents[1]))
+handler = partial(SimpleHTTPRequestHandler, directory=environ.get("PIXLIM_TEST_ROOT", str(Path(__file__).resolve().parents[1])))
 with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
     Thread(target=server.serve_forever, daemon=True).start()
     browser = pw.chromium.launch(executable_path=which("chromium"))
@@ -48,6 +49,13 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     assert '1.00 bits/pixel' in page.inner_text('.visual-charts')
     assert 'PSNR' in page.inner_text('#visual-status')
     assert '3G' in page.inner_text('#visual-health')
+    assert 'horizontal' in page.input_value('#visual-alt')
+    page.click('#visual-copy-name')
+    name = page.evaluate('navigator.clipboard.readText()')
+    assert name == page.inner_text('#visual-name') and '1200x600.' in name and 'grid' not in name, name
+    page.fill('#visual-alt', 'Duas faixas verticais de mesmo tamanho')
+    page.click('#visual-copy-alt')
+    assert page.evaluate('navigator.clipboard.readText()') == page.input_value('#visual-alt')
     page.select_option('#visual-channel', 'luma')
     assert page.evaluate("document.querySelector('#visual-original').getContext('2d').getImageData(0,0,512,220).data.some(v => v)")
     page.select_option('#visual-count', '10')
@@ -87,6 +95,12 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     page.select_option('#output-format', 'image/png')
     page.wait_for_function("window.auditJobs >= 2 && document.getElementById('visual-status').textContent.includes('PSNR ∞')", timeout=5000)
     assert 'SSIM 1.0000' in page.inner_text('#visual-status')
+    for fixture, payload in [('qr.png', 'Pixlim <b>local</b>'), ('code128.png', 'PIXLIM2026')]:
+        page.wait_for_selector('#download-btn:enabled')
+        page.set_input_files('#file-input', Path(__file__).parent/'fixtures'/fixture)
+        page.wait_for_function("value => document.querySelector('#visual-codes').textContent.includes(value)", arg=payload, timeout=8000)
+        assert page.is_visible('#visual-codes')
+        assert not page.locator('#visual-codes *').count()
     assert not errors, errors
     browser.close()
     server.shutdown()

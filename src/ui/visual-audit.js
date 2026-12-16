@@ -1,7 +1,7 @@
 import { bindPixelInspector } from './pixel-inspector.js';
 import { runVisualAudit } from '../core/worker-client.js';
 import { paletteToCSS, paletteToJSON } from '../analysis/color.js';
-import { downloadBlob } from '../utils/download.js';
+import { buildOutputFilename, downloadBlob } from '../utils/download.js';
 
 const names = { photo: 'Foto', document: 'Documento', logo: 'Logotipo', ui: 'Captura de tela' };
 const strokes = { r: '#ff7676', g: '#70eb91', b: '#70baff', luma: '#eee' };
@@ -71,6 +71,23 @@ export function bindVisualAudit(getItem, palette) {
   }
 
   field('channel').onchange = histogram;
+  const drafts = new WeakMap();
+  field('alt').oninput = () => {
+    if (output) drafts.set(output, field('alt').value);
+    field('suggestion-status').textContent = '';
+  };
+  for (const key of ['alt', 'name']) {
+    field('copy-' + key).onclick = async () => {
+      const target = output;
+      const value = key === 'alt' ? field('alt').value : field('name').textContent;
+      try {
+        await navigator.clipboard.writeText(value);
+        if (target === output) field('suggestion-status').textContent = key === 'alt' ? 'Texto copiado.' : 'Nome copiado.';
+      } catch {
+        if (target === output) field('suggestion-status').textContent = 'Selecione o texto e copie manualmente.';
+      }
+    };
+  }
   field('count').onchange = swatches;
   for (const [type, convert] of [['css', paletteToCSS], ['json', paletteToJSON]]) {
     field(type).onclick = async () => {
@@ -107,6 +124,11 @@ export function bindVisualAudit(getItem, palette) {
     const time = `Transferência estimada · 3G ${slow3g} ms · 4G ${fast4g} ms · fibra ${fiber} ms`;
     status.textContent = similarityText;
     field('scene').textContent = sceneText;
+    field('codes').textContent = audit.codes === null ? 'Leitor indisponível.' :
+      audit.codes.map(({ format, text }) => format + ' · ' + text).join('\n') || 'Nenhum código lido na prévia.';
+    field('alt').value = drafts.get(output) ?? audit.suggestion.altText;
+    field('name').textContent = audit.suggestion.seoFilename;
+    field('suggestion-status').textContent = '';
     field('alerts').textContent = alerts.join(' ');
     field('health').textContent = `Saúde web da saída · ${health.score}/100. ${time} (0,4 / 10 / 100 Mbps, sem latência).`;
     rows = [
@@ -141,7 +163,7 @@ export function bindVisualAudit(getItem, palette) {
     try {
       const result = await runVisualAudit({
         source, result: item.outputPreview, file: item.file,
-        info: { bytes: output.size, format: item.outputFormat, width: item.outputWidth, height: item.outputHeight }
+        info: { extension: buildOutputFilename("imagem", item.outputFormat, false).split(".").pop(), bytes: output.size, format: item.outputFormat, width: item.outputWidth, height: item.outputHeight }
       }, signal);
       if (signal.aborted) return;
       audit = result;

@@ -233,3 +233,10 @@ Os controles aparecem conforme o formato selecionado. **JPEG avançado** oferece
 Para um documento multipágina, selecione PDF, configure a margem em pontos e processe o lote. Clique em **Juntar páginas do lote em um PDF**. A ordem segue o lote e o alvo de tamanho se aplica a cada saída individual.
 
 Execute `python tests/browser_formats.py` para verificar os arquivos exportados com Chromium e Pillow, inclusive reimportação de DDS, TIFF gerado externamente, composição de PSD e rasterização SVG. A amostra `tests/fixtures/layers.psd` contém fundo azul, metade esquerda vermelha e uma camada verde oculta.
+
+Na auditoria visual, o Pixlim lê QR e códigos de barras na prévia original
+de até 1536 px. O conteúdo aparece como texto, sem abrir links.
+Códigos pequenos podem exigir um recorte em arquivo separado.
+A sugestão de nome e o rascunho de texto alternativo usam a cena estimada,
+a orientação e as cores da saída. Revise o texto para descrever o assunto
+e a finalidade da imagem. As edições ficam na sessão para aquela saída.

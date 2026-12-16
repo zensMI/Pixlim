@@ -24,3 +24,13 @@ npm install --ignore-scripts --no-audit --no-fund ag-psd@34.2.6 pako@2.1.0 base6
 echo 'export { readPsd, initializeCanvas } from "ag-psd/dist-es/index.js"' > read.mjs
 node_modules/.bin/esbuild read.mjs --bundle --minify --platform=browser --format=esm --outfile=read.js
 ```
+
+### Leitor de códigos
+
+O diretório zxing inclui o leitor de zxing-wasm 3.1.9 e o arquivo
+dist/reader/zxing_reader.wasm do pacote. Para gerar reader.js, exporte
+prepareZXingModule e readBarcodes de zxing-wasm/reader em um módulo e
+empacote com esbuild 0.28.2 usando --format=esm --bundle --minify.
+Substitua a URL padrão do jsDelivr pela expressão new URL(a,import.meta.url).href
+na função locateFile do pacote minificado. A auditoria também configura
+explicitamente o caminho local do WASM. As licenças acompanham os arquivos.

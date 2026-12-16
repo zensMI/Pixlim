@@ -994,7 +994,7 @@ export function suggestAltTextAndFilenameHeuristic(img, context = {}) {
   const slugTokens = [
     ...(kwList.length > 0 ? kwList : cleanBase ? [cleanBase] : [sceneSlugMap[sceneInfo.scene]]),
     dominantColorName,
-    `${img.width}x${img.height}`
+    `${context.outputWidth ?? img.width}x${context.outputHeight ?? img.height}`
   ];
   const rawExt = (context.extension ?? sceneInfo.recommendedFormat.split('/')[1] ?? 'webp').replace(
     /^\./,
