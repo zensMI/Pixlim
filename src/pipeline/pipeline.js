@@ -35,6 +35,7 @@ import {
   autoWhiteBalance,
   brightness,
   channelMixer,
+  clahe,
   contrast,
   curves,
   dehaze,
@@ -142,6 +143,7 @@ const OPERATIONS = new Map([
   ['dropShadow', (img, p) => dropShadow(img, p)],
 
   // Color & Light
+  ['clahe', clahe],
   ['brightness', (img, p) => brightness(img, pickNum(p, 'amount', 'value') ?? 0)],
   ['contrast', (img, p) => contrast(img, pickNum(p, 'amount', 'value') ?? 0)],
   ['saturation', (img, p) => saturation(img, pickNum(p, 'amount', 'value') ?? 0)],

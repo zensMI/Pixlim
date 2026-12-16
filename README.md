@@ -181,3 +181,11 @@ Depois de abrir uma imagem, escolha um efeito em **Filtros e receitas**, ajuste 
 Na visualização de nitidez, escolha um pincel de mosaico, desfoque ou vidro fosco e arraste sobre a saída. Os traços pertencem à imagem selecionada e ficam fora das receitas. Mudanças de enquadramento podem deslocar a área coberta. Confira o arquivo final antes de compartilhar. Desfoque e mosaico podem deixar informações reconhecíveis.
 
 O teste `python tests/browser_effects.py` verifica a persistência offline, uma receita em 20 PNGs, o pincel de mosaico e os efeitos nos quadros extraídos em ZIP.
+
+### Cor e luz
+
+O painel **Cor e luz** mostra uma prévia do original com a receita de filtros e o ajuste em edição. O histograma de luminância usa essa prévia, reduzida inicialmente a até 360 px por lado. O enquadramento, a restauração e a compressão final podem mudar o resultado. Clique em **Adicionar à receita** para incluir cada ajuste. Os dois comandos automáticos adicionam o ajuste imediatamente.
+
+Nas curvas, selecione RGB ou um canal, arraste os pontos e clique duas vezes para remover um ponto interno. Para neutralizar uma dominante, selecione o conta-gotas e clique em uma área que deveria ser cinza ou branca. A receita guarda os ganhos dos canais e os aplica a todo o lote. A importação de LUT aceita arquivos locais .cube de uma ou três dimensões. A tabela acompanha a receita salva e pode exceder a cota de armazenamento do navegador.
+
+Execute `python tests/browser_color.py` para conferir a prévia, o histograma e os pixels exportados offline.

@@ -603,12 +603,22 @@ export function dehaze(img, amount = 30) {
   const out = cloneImageData(img);
   const d = out.data;
   const airlight = 235;
+  const { width, data } = img;
+  const light = i => luminance(data[i], data[i + 1], data[i + 2]);
   for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const x = (i / 4) % width;
+    const center = light(i);
+    const left = x ? i - 4 : i, right = x + 1 < width ? i + 4 : i;
+    const up = i >= width * 4 ? i - width * 4 : i;
+    const down = i + width * 4 < d.length ? i + width * 4 : i;
+    const visible = p => data[p + 3] ? light(p) : center;
+    const detail = amt * .45 * (center - (visible(left) + visible(right) + visible(up) + visible(down)) / 4);
     const dark = Math.min(d[i], d[i + 1], d[i + 2]) / airlight;
     const transmission = clamp(1 - amt * 0.85 * dark, 0.15, 1.8);
-    d[i] = clampByte((d[i] - airlight * (1 - transmission)) / transmission);
-    d[i + 1] = clampByte((d[i + 1] - airlight * (1 - transmission)) / transmission);
-    d[i + 2] = clampByte((d[i + 2] - airlight * (1 - transmission)) / transmission);
+    d[i] = clampByte((d[i] - airlight * (1 - transmission)) / transmission + detail);
+    d[i + 1] = clampByte((d[i + 1] - airlight * (1 - transmission)) / transmission + detail);
+    d[i + 2] = clampByte((d[i + 2] - airlight * (1 - transmission)) / transmission + detail);
   }
   return out;
 }
@@ -631,7 +641,7 @@ export function parseCubeLut(cubeText) {
 
   const lines = cubeText.split(/\r?\n/);
   for (const rawLine of lines) {
-    const line = rawLine.trim();
+    const line = rawLine.split('#', 1)[0].trim();
     if (!line || line.startsWith('#')) continue;
 
     if (line.startsWith('TITLE')) {
@@ -641,22 +651,22 @@ export function parseCubeLut(cubeText) {
     }
     if (line.startsWith('LUT_3D_SIZE')) {
       type = '3D';
-      size = parseInt(line.split(/\s+/)[1], 10);
+      size = Number(line.split(/\s+/)[1]);
       continue;
     }
     if (line.startsWith('LUT_1D_SIZE')) {
       type = '1D';
-      size = parseInt(line.split(/\s+/)[1], 10);
+      size = Number(line.split(/\s+/)[1]);
       continue;
     }
     if (line.startsWith('DOMAIN_MIN')) {
       const parts = line.split(/\s+/).slice(1).map(Number);
-      if (parts.length === 3) domainMin = parts;
+      domainMin = parts;
       continue;
     }
     if (line.startsWith('DOMAIN_MAX')) {
       const parts = line.split(/\s+/).slice(1).map(Number);
-      if (parts.length === 3) domainMax = parts;
+      domainMax = parts;
       continue;
     }
     if (/^[A-Za-z_]/.test(line)) continue;
@@ -668,7 +678,11 @@ export function parseCubeLut(cubeText) {
   }
 
   const expected = type === '3D' ? size * size * size * 3 : size * 3;
-  if (!size || values.length !== expected) {
+  if (domainMin.length !== 3 || domainMax.length !== 3 ||
+      domainMin.some((v, i) => !Number.isFinite(v) || !Number.isFinite(domainMax[i]) || v >= domainMax[i])) {
+    throw new Error('Invalid .cube domain');
+  }
+  if (!Number.isInteger(size) || size < 2 || values.length !== expected) {
     throw new Error(`Invalid .cube LUT: expected ${expected} values for size ${size}, got ${values.length}`);
   }
 
@@ -751,6 +765,56 @@ export function applyCubeLut(img, lutOrText, opts = {}) {
       const c1 = c01 * (1 - fg) + c11 * fg;
       const val = (c0 * (1 - fb) + c1 * fb) * 255;
       d[i + ch] = clampByte(d[i + ch] + (val - d[i + ch]) * intensity);
+    }
+  }
+  return out;
+}
+
+// Equalize visible luminance in clipped tiles, interpolating between tile centers.
+export function clahe(img, { clip = 2, grid = 8 } = {}) {
+  const { width, height, data } = img;
+  const out = cloneImageData(img);
+  grid = clamp(Math.round(grid) || 1, 1, 32);
+  const cols = Math.min(grid, Math.max(1, Math.floor(width / 16)));
+  const rows = Math.min(grid, Math.max(1, Math.floor(height / 16)));
+  const tw = width / cols, th = height / rows;
+  const maps = [];
+  for (let ty = 0; ty < rows; ty++) for (let tx = 0; tx < cols; tx++) {
+    const hist = new Uint32Array(256);
+    let count = 0;
+    for (let y = Math.floor(ty * th); y < Math.floor((ty + 1) * th); y++) {
+      for (let x = Math.floor(tx * tw); x < Math.floor((tx + 1) * tw); x++) {
+        const i = (width * y + x) * 4;
+        if (!data[i + 3]) continue;
+        hist[clampByte(luminance(data[i], data[i + 1], data[i + 2]))]++;
+        count++;
+      }
+    }
+    const limit = Math.max(1, Math.round(count * clip / 256));
+    let excess = 0;
+    for (let k = 0; k < 256; k++) {
+      excess += Math.max(0, hist[k] - limit);
+      hist[k] = Math.min(hist[k], limit);
+    }
+    let sum = 0;
+    maps.push(Float32Array.from(hist, (n, k) => {
+      sum += n + excess / 256;
+      return count ? 255 * sum / count : k;
+    }));
+  }
+  for (let y = 0; y < height; y++) {
+    const v = clamp((y + .5) / th - .5, 0, rows - 1);
+    const top = Math.floor(v), bottom = Math.min(top + 1, rows - 1), fy = v - top;
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (!data[i + 3]) continue;
+      const u = clamp((x + .5) / tw - .5, 0, cols - 1);
+      const left = Math.floor(u), right = Math.min(left + 1, cols - 1), fx = u - left;
+      const l = clampByte(luminance(data[i], data[i + 1], data[i + 2]));
+      const a = maps[top * cols + left][l] * (1 - fx) + maps[top * cols + right][l] * fx;
+      const b = maps[bottom * cols + left][l] * (1 - fx) + maps[bottom * cols + right][l] * fx;
+      const delta = a * (1 - fy) + b * fy - l;
+      for (let c = i; c < i + 3; c++) out.data[c] += delta;
     }
   }
   return out;

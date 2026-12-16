@@ -606,6 +606,25 @@
             </select>
           </details>
 
+          <details class="field" id="color-panel">
+            <summary>Cor e luz</summary>
+            <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="color-autoWhiteBalance">Balanço de branco automático</button>
+              <button type="button" class="chip-btn" id="color-autoLevels">Níveis automáticos</button>
+            </div>
+            <label>Ajuste<select class="select" id="color-type"></select></label>
+            <div id="color-fields"></div>
+            <input id="color-file" type="file" accept=".cube" aria-label="Importar LUT .cube" hidden>
+            <canvas id="color-curve" width="256" height="256" aria-label="Curva de tons" hidden></canvas>
+            <canvas id="color-preview" aria-label="Prévia da receita com o ajuste atual"></canvas>
+            <canvas id="color-histogram" width="256" height="64" aria-label="Histograma de luminância da prévia"></canvas>
+            <small>Prévia reduzida do original com a receita e o ajuste atual. Adicione o ajuste para exportá-lo.</small>
+            <p id="color-status" class="stat-sub" role="status"></p>
+            <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="color-add">Adicionar à receita</button>
+              <button type="button" class="chip-btn" id="color-reset">Redefinir ajuste</button>
+            </div>
+          </details>
           <details class="field" id="effects-panel">
             <summary>Filtros e receitas</summary>
             <label>Efeito<select class="select" id="effects-type"></select></label>

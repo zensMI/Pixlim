@@ -748,3 +748,30 @@ describe('visual recipes', () => {
     assert.equal(runPipeline(image, [floor, frame]).height, 32);
   });
 });
+
+describe('local tone mapping and imported color tables', () => {
+  it('increases contrast on a dark ramp while keeping transparent pixels intact', () => {
+    const img = makeSolidImage(64, 32, [0, 0, 0, 255]);
+    for (let p = 0; p < 64 * 32; p++) img.data.fill(10 + p % 16, p * 4, p * 4 + 3);
+    img.data.set([90, 120, 150, 0]);
+    const result = runPipeline(img, [{ op: 'clahe', clip: 4, grid: 2 }]);
+    assert.deepEqual(getPixel(result, 0, 0), [90, 120, 150, 0]);
+    assert.ok(result.data[60] - result.data[4] > 14);
+    assert.deepEqual(getPixel(img, 15, 0), [25, 25, 25, 255]);
+  });
+
+  it('rejects invalid LUT domains and accepts inline comments', () => {
+    const cube = 'LUT_1D_SIZE 2\n0 0 0 # black\n1 1 1';
+    assert.equal(parseCubeLut(cube).table.length, 6);
+    assert.throws(() => parseCubeLut('DOMAIN_MAX 1 0 1\n' + cube), /domain/);
+    assert.throws(() => parseCubeLut('DOMAIN_MIN NaN 0 0\n' + cube), /domain/);
+  });
+
+  it('uses local luminance to distinguish edges from flat haze', () => {
+    const img = makeSolidImage(5, 5, [150, 150, 150, 255]);
+    img.data.set([230, 230, 230, 255], 4 * 12);
+    const result = dehaze(img, 50);
+    assert.ok(getPixel(result, 1, 2)[0] < getPixel(result, 0, 2)[0]);
+    assert.deepEqual(dehaze(img, 0), img);
+  });
+});

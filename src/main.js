@@ -305,6 +305,7 @@ function renderSelectedItem() {
   tagField('lossless').disabled = journalism.checked || item.mimeType !== 'image/jpeg';
   comparisonTools.update(item);
   restoration.update(item);
+  updateColor();
   annotations.update(item);
   cutoutEditor.update(item);
   els.compressBtn.textContent =
@@ -967,7 +968,7 @@ els.outputFormat.addEventListener('change', () => {
 for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPriority]) {
   input.addEventListener('change', scheduleAutoRecompress);
 }
-const readEffects = bindEffects(scheduleAutoRecompress);
+const { read: readEffects, updateColor } = bindEffects(scheduleAutoRecompress, getSelectedItem);
 const restoration = bindRestoration(scheduleAutoRecompress);
 const cutoutEditor = bindCutoutEditor({
   getItems: () => state.items,
@@ -1087,6 +1088,7 @@ function removeBatchItems(items) {
     imageAnalysis.reset();
     cutoutEditor.update(null);
     restoration.update(null);
+    updateColor();
     annotations.update(null);
     comparisonTools.update(null);
   } else {

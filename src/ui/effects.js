@@ -1,3 +1,4 @@
+import { bindColorEditor, colorName } from './color-editor.js';
 // Numeric controls use [label, min, max, initial, step]. Lists use value/label pairs.
 const radius = ['Raio (px)', 1, 30, 4];
 const angle = ['Ângulo (°)', -180, 180, 0];
@@ -28,7 +29,7 @@ const definitions = {
   paper: ['Textura de papel', { amount: ['Intensidade', 1, 40, 9] }]
 };
 
-export function bindEffects(change) {
+export function bindEffects(change, current) {
   const get = key => document.getElementById('effects-' + key);
   const select = get('type'), fields = get('fields'), list = get('list'), saved = get('saved');
   const key = 'pixlim.effectRecipes.v1';
@@ -61,7 +62,8 @@ export function bindEffects(change) {
     steps.forEach(({ op, params }, index) => {
       const row = document.createElement('li');
       list.append(row);
-      row.append(definitions[op][0] + ' ' + Object.values(params).join(' · ') + ' ');
+      const values = Object.entries(params).filter(([key, v]) => key !== 'cube' && typeof v !== 'object');
+      row.append((definitions[op]?.[0] || colorName(op)) + ' ' + values.map(([, v]) => v).join(' · ') + ' ');
       function action(title, fn) {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -74,6 +76,7 @@ export function bindEffects(change) {
       action('Remover', () => steps.splice(index, 1));
     });
     status(steps.length + ' efeitos na receita.');
+    updateColor();
     change();
   }
   get('add').onclick = () => {
@@ -109,9 +112,14 @@ export function bindEffects(change) {
     get('name').value = saved.value;
     render();
   };
-  return () => steps.flatMap(({ op, params }) => {
+  const read = () => steps.flatMap(({ op, params }) => {
     if (op === 'paper') return [1, 4].map(size => ({ op: 'filmGrain', size, amount: params.amount / size ** .5, seed: 73 + size }));
     if (op === 'sobel') return [{ op, invert: params.invert === 'yes' }];
     return [{ op, ...params }];
   });
+  const updateColor = bindColorEditor(current, read, ({ op, ...params }) => {
+    steps.push({ op, params });
+    render();
+  });
+  return { read, updateColor };
 }
