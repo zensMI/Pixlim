@@ -470,8 +470,33 @@ export async function encodePNG32(image) {
     rawScanlines[dstOff] = 0; // Filter: None
     rawScanlines.set(data.subarray(y * rowBytes, (y + 1) * rowBytes), dstOff + 1);
   }
-  const idatPayload = await zlibCompress(rawScanlines);
+  return packPNG(ihdr, rawScanlines);
+}
 
+export function encodeGrayPNG(width, height, bits, sample) {
+  checkedPixelCount(width, height);
+  if (bits !== 8 && bits !== 16) throw new RangeError('Use 8 ou 16 bits.');
+  const ihdr = new Uint8Array(13);
+  const header = new DataView(ihdr.buffer);
+  header.setUint32(0, width);
+  header.setUint32(4, height);
+  ihdr[8] = bits;
+  const stride = 1 + width * (bits / 8);
+  const rows = new Uint8Array(height * stride);
+  const max = (1 << bits)-1;
+  for (let y = 0; y < height; y++) {
+    let i = y*stride+1;
+    for (let x = 0; x < width; x++) {
+      const value = Math.round(max * Math.max(0, Math.min(1, sample(x,y))));
+      if (bits === 16) rows[i++] = value >>> 8;
+      rows[i++] = value & 255;
+    }
+  }
+  return packPNG(ihdr, rows);
+}
+
+async function packPNG(ihdr, rawScanlines) {
+  const idatPayload = await zlibCompress(rawScanlines);
   const chunks = [
     makePngChunk('IHDR', ihdr),
     makePngChunk('IDAT', idatPayload),

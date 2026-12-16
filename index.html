@@ -338,6 +338,27 @@
             <summary>Recorte de fundo e máscara</summary>
             <p class="stat-sub">A remoção e os ajustes valem para o lote. Os traços pertencem à imagem selecionada. Use PNG ou WebP para manter a transparência.</p>
             <div class="field-row batch-tools">
+              <button type="button" id="depth-install" class="chip-btn" disabled>Baixar IA de profundidade</button>
+              <button type="button" id="depth-delete" class="chip-btn" disabled>Remover profundidade</button>
+              <span id="depth-model" role="status"></span>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Modo retrato
+                <select id="cutout-portrait" class="select">
+                  <option value="">Desativado</option>
+                  <option value="depth" disabled>Desfocar por profundidade</option>
+                </select>
+              </label>
+              <label>Início do foco (%)<input id="cutout-focus" class="input" type="number" min="1" max="100" value="55"></label>
+              <label>Raio máximo (px)<input id="cutout-radius" class="input" type="number" min="1" max="48" value="12"></label>
+              <label>Mapa do original
+                <select class="select" id="depth-bits"><option value="16">PNG 16 bits</option><option value="8">PNG 8 bits</option></select>
+              </label>
+              <button type="button" id="depth-export" class="chip-btn" disabled>Baixar mapa</button>
+              <span id="depth-status" role="status"></span>
+            </div>
+            <p class="stat-sub">O mapa estima distâncias relativas. Preto indica o fundo e branco indica o plano mais próximo. Aumente o início do foco para desfocar mais planos.</p>
+            <div class="field-row batch-tools">
               <button type="button" id="cutout-install" class="chip-btn" disabled>Baixar IA de recorte</button>
               <button type="button" id="cutout-delete" class="chip-btn" disabled>Remover pacote</button>
               <span id="cutout-model" role="status"></span>

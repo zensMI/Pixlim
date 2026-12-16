@@ -1,5 +1,5 @@
 import { bindModel } from './models.js';
-import { runCompressionFile } from '../core/worker-client.js';
+import { runCompressionFile, runDepthJob } from '../core/worker-client.js';
 import { uniformBorder } from '../pipeline/cutout.js';
 import { createZipBlob } from '../core/zip.js';
 import { getBuiltInPreset } from '../presets/platforms.js';
@@ -7,7 +7,7 @@ import { downloadBlob } from '../utils/download.js';
 import { VIDEO_INPUT_TYPES } from '../core/decoder.js';
 
 const field = (id) => document.getElementById('cutout-' + id);
-const keys = 'removal key tolerance ramp mask invert expand feather outline strokeColor alpha clean center margin shadow background from to photo blend opacity'.split(' ');
+const keys = 'portrait focus radius removal key tolerance ramp mask invert expand feather outline strokeColor alpha clean center margin shadow background from to photo blend opacity'.split(' ');
 
 function value(key) {
   const input = field(key);
@@ -32,7 +32,7 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
     const config = Object.fromEntries(keys.map((key) => [key, value(key)]));
     return (item) => {
       const steps = strokes(item);
-      if (!steps.length && !['removal', 'mask', 'invert', 'expand', 'feather', 'outline', 'alpha', 'clean', 'center', 'shadow', 'background'].some((key) => config[key])) return null;
+      if (!steps.length && !['portrait', 'removal', 'mask', 'invert', 'expand', 'feather', 'outline', 'alpha', 'clean', 'center', 'shadow', 'background'].some((key) => config[key])) return null;
       return { ...config, strokes: steps };
     };
   }
@@ -111,6 +111,10 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
   }
 
   function update(item) {
+    if (item !== active) {
+      mapJob?.abort();
+      depth('status').textContent = '';
+    }
     if (item !== active || !panel.open) {
       pending = null;
       preview?.close();
@@ -122,6 +126,33 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
     void refresh();
   }
 
+  const depth = key => document.getElementById('depth-' + key);
+  const depthField = key => ['panel', 'portrait'].includes(key) ? field(key) : depth(key);
+  bindModel(depthField, change, 'panel', 'portrait', 'depth-small.onnx', 'Depth Anything V2', depth('export'));
+  let mapJob;
+  depth('export').onclick = async () => {
+    if (mapJob) { mapJob.abort(); return; }
+    const item = active;
+    if (!item) return;
+    mapJob = new AbortController();
+    const { signal } = mapJob;
+    const bits = Number(depth('bits').value);
+    depth('export').textContent = 'Cancelar mapa';
+    depth('status').textContent = 'Estimando profundidade…';
+    try {
+      const { blob } = await runDepthJob(item.svgImport || VIDEO_INPUT_TYPES.has(item.mimeType)
+        ? item.originalPreview : item.file, bits, signal);
+      if (!signal.aborted && item === active) {
+        downloadBlob(blob, 'profundidade-' + bits + '.png');
+        depth('status').textContent = 'Mapa pronto.';
+      } else depth('status').textContent = '';
+    } catch (error) {
+      depth('status').textContent = signal.aborted ? 'Exportação cancelada.' : error.message;
+    } finally {
+      mapJob = null;
+      depth('export').textContent = 'Baixar mapa';
+    }
+  };
   bindModel(field, change, 'panel', 'removal', 'u2netp.onnx', 'U²-NetP');
   panel.ontoggle = () => update(active);
   const backdrop = document.getElementById('comparison-background');

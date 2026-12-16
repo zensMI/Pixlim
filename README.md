@@ -287,3 +287,17 @@ inventar detalhes. O limite de tamanho de arquivo pode reduzir as dimensões.
 
 O teste em tests/browser_upscale.py requer onnxruntime no Python e compara
 os pixels no Chromium offline com a execução do modelo na imagem inteira.
+
+### Profundidade e modo retrato
+
+Em Recorte de fundo e máscara, baixe Depth Anything V2 Small. O pacote
+quantizado ocupa cerca de 27,3 MB além do motor ONNX compartilhado.
+O mapa do original pode ser salvo como PNG em escala de cinza de 8 ou 16 bits.
+A estimativa usa até 518 px no lado maior e é interpolada nas dimensões do
+original. Tons claros indicam planos próximos. As distâncias são relativas
+a cada imagem e não representam medidas em metros.
+
+O modo retrato mantém em foco os planos acima do percentual escolhido.
+O raio controla a intensidade máxima do desfoque em pixels. A imagem
+enquadrada é analisada a cada exportação, inclusive em lote. Confira
+contornos finos e reflexos, onde o modelo pode confundir os planos.

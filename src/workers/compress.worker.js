@@ -4,6 +4,12 @@ self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'depth') {
+      const { depthPng } = await import('../ai/depth.js');
+      const blob = await depthPng(event.data.file, event.data.bits);
+      self.postMessage({ id, ok: true, blob });
+      return;
+    }
     if (event.data.action === 'visual-audit') {
       const { visualAudit, benchmarkFormats } = await import('../analysis/visual-audit.js');
       const request = event.data.request;

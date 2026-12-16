@@ -15,3 +15,7 @@ em src/ai/onnx.js e a versão do cache em sw.js e src/ai/onnx.js ao trocar arqui
 [Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) usa a
 [conversão ONNX de realesr-general-x4v3](https://huggingface.co/Heliosoph/realesrgan-onnx/blob/main/realesr-general-x4v3.onnx).
 O arquivo LICENSE-RealESRGAN contém a licença BSD de três cláusulas.
+
+O arquivo depth-small.onnx corresponde ao modelo quantizado
+[Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small/blob/main/onnx/model_quantized.onnx).
+O modelo usa a licença Apache 2.0, cujo texto está em LICENSE-U2Net.

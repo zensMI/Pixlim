@@ -34,6 +34,7 @@ async function update(panel, action) {
     for (const p of panels) {
       const missing = [...runtimeFiles, p.file].filter(file => !cached.has(modelUrl(file)));
       for (const option of p.options) option.disabled = !!missing.length;
+      if (p.extra) p.extra.disabled = !!missing.length;
       p.install.disabled = !missing.length;
       p.remove.disabled = !cached.has(modelUrl(p.file));
       const state = missing.length ? 'baixar ' + size(missing) : 'disponível offline';
@@ -47,10 +48,10 @@ async function update(panel, action) {
   }
 }
 
-export function bindModel(field, change, container, key, file, label) {
+export function bindModel(field, change, container, key, file, label, extra) {
   const select = field(key);
   const panel = {
-    file, label, select, change, options: [...select.querySelectorAll('option:disabled')],
+    file, label, select, change, extra, options: [...select.querySelectorAll('option:disabled')],
     install: field('install'), remove: field('delete'), status: field('model')
   };
   panels.push(panel);

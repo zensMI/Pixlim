@@ -1,4 +1,5 @@
 export const assets = {
+  'depth-small.onnx': { bytes: 27258801, sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d' },
   'realesr-general-x4v3.onnx': { bytes: 4871181, sha256: '09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4' },
   'ort-wasm-simd-threaded.mjs': { bytes: 20856, sha256: '30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8' },
   'ort-wasm-simd-threaded.wasm': { bytes: 11210254, sha256: '71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4' },

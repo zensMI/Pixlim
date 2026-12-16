@@ -136,6 +136,10 @@ export async function applyCutout(canvas, options) {
   const original = ctx.getImageData(0, 0, width, height);
   const { removal, tolerance, ramp, background, mask, photo, strokes = [] } = options;
   let img = original;
+  if (options.portrait) {
+    const { estimateDepth, portrait } = await import('../ai/depth.js');
+    img = portrait(img, await estimateDepth(canvas), options.focus / 100, options.radius);
+  }
   if (mask) {
     const gray = await fitFile(mask, width, height, false);
     img = applyAlphaMask(img, gray.getContext('2d').getImageData(0, 0, width, height));
