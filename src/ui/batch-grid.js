@@ -16,6 +16,40 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
   const previous = panel.querySelector('#batch-previous');
   const next = panel.querySelector('#batch-next');
   const pageLabel = panel.querySelector('#batch-page-label');
+  const reviewFilter = panel.querySelector('#batch-review-filter');
+  const mark = document.getElementById('review-mark');
+  const nameLabel = document.getElementById('review-name');
+  const back = document.getElementById('review-prev');
+  const forward = document.getElementById('review-next');
+  const labels = new Map();
+  for (const option of mark.options) {
+    labels.set(option.value, option.text);
+    reviewFilter.add(option.cloneNode(true));
+  }
+  mark.addEventListener('change', () => {
+    const active = getActive();
+    if (active) active.review = mark.value;
+    render();
+  });
+
+  function move(step) {
+    const count = visibleItems.length;
+    if (!count) return;
+    const current = visibleItems.findIndex(({ id }) => id === getActive()?.id);
+    const index = current < 0 ? (step > 0 ? 0 : count - 1) : (current + step + count) % count;
+    page = Math.floor(index / PAGE_SIZE);
+    onOpen(visibleItems[index].id);
+  }
+  back.addEventListener('click', () => move(-1));
+  forward.addEventListener('click', () => move(1));
+  document.addEventListener('keydown', (event) => {
+    if (panel.hidden || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        event.target.closest('input, textarea, select, [contenteditable], [role="slider"], [role="tab"], dialog')) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      move(event.key === 'ArrowLeft' ? -1 : 1);
+    }
+  });
   const checked = new Set();
   let anchor = null;
   let page = 0;
@@ -55,11 +89,21 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
       format: format.value, status: filter.value,
       maxBytes: size.value ? Number(size.value) * 1024 : undefined
     });
+    if (reviewFilter.value !== 'all') {
+      visibleItems = visibleItems.filter((item) => (item.review || '') === reviewFilter.value);
+    }
     if (sort.value) {
       const [by, direction] = sort.value.split(':');
       visibleItems = sortBatchItems(visibleItems, by, direction);
     }
 
+    const active = getActive();
+    const position = visibleItems.findIndex(({ id }) => id === active?.id);
+    const caption = position < 0 ? 'Fora do filtro' : `${position + 1}/${visibleItems.length}`;
+    const title = `${caption} · ${active?.file.name || ''}`;
+    if (nameLabel.textContent !== title) nameLabel.textContent = title;
+    mark.value = active?.review || '';
+    back.disabled = forward.disabled = !visibleItems.length || (visibleItems.length === 1 && position === 0);
     const pageCount = Math.max(1, Math.ceil(visibleItems.length / PAGE_SIZE));
     page = Math.min(page, pageCount - 1);
     previous.disabled = page === 0;
@@ -100,6 +144,7 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
       meta.textContent = item.outputBlob
         ? `${formatBytes(item.file.size)} → ${formatBytes(item.outputBlob.size)} · ${STATUS[item.status]}`
         : `${STATUS[item.status]} · ${formatBytes(item.file.size)}`;
+      if (item.review) meta.textContent += ` · ${labels.get(item.review)}`;
       if (item.visualGroup) meta.textContent += ` · Grupo ${item.visualGroup}`;
       if (item.settings) meta.textContent += ' · Ajustes próprios';
       if (item.error) meta.title = item.error;
@@ -119,7 +164,7 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
     }
   }
 
-  for (const input of [filter, format, sort, size]) {
+  for (const input of [filter, format, sort, size, reviewFilter]) {
     input.addEventListener('input', () => { page = 0; render(); });
   }
   previous.addEventListener('click', () => { page--; render(); });

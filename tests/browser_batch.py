@@ -1,0 +1,94 @@
+"""Run with python tests/browser_batch.py using Playwright and Chromium."""
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from shutil import which
+from threading import Thread
+from zipfile import ZipFile
+
+from playwright.sync_api import sync_playwright
+
+handler = partial(SimpleHTTPRequestHandler, directory=str(Path(__file__).resolve().parents[1]))
+with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
+    Thread(target=server.serve_forever, daemon=True).start()
+    browser = pw.chromium.launch(executable_path=which("chromium"))
+    page = browser.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.on("pageerror", lambda error: print(error, flush=True))
+    page.goto(f"http://127.0.0.1:{server.server_port}/")
+    page.wait_for_function("!!navigator.serviceWorker.controller")
+    page.context.set_offline(True)
+    page.evaluate("""async () => {
+        for (const format of ['png','jpeg']) document.querySelector('#batch-extra-' + format).checked = true;
+        const canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 48;
+        const ctx = canvas.getContext('2d');
+        const data = new DataTransfer();
+        for (let i = 0; i < 107; i++) {
+            ctx.fillStyle = 'rgb(' + i + ',128,200)';
+            ctx.fillRect(0,0,48,48);
+            const blob = await new Promise(resolve => canvas.toBlob(resolve));
+            data.items.add(new File([blob], 'item-' + i + '.png', {type: blob.type}));
+        }
+        const input = document.querySelector('#file-input');
+        input.files = data.files;
+        input.dispatchEvent(new Event('change', { bubbles: true }));
+    }""")
+    page.wait_for_selector('#download-zip-btn:enabled', timeout=90000)
+    assert page.locator('.batch-item').count() == 24
+    page.click('#review-prev')
+    assert '107/107' in page.inner_text('#review-name')
+    page.select_option('#review-mark', 'favorite')
+    page.click('#review-next')
+    page.keyboard.press('ArrowRight')
+    assert '2/107' in page.inner_text('#review-name')
+    page.select_option('#batch-review-filter', 'favorite')
+    assert page.locator('.batch-item').count() == 1
+    page.click('#review-next')
+    assert page.input_value('#review-mark') == 'favorite'
+    view = page.locator('#comparator')
+    before = page.locator('[data-comp-before]')
+    after = page.locator('[data-comp-after]')
+    page.wait_for_function("document.querySelector('[data-comp-after]').naturalWidth === 48")
+    original_url = after.get_attribute('src')
+    page.select_option('#comparison-mode', 'horizontal')
+    view.scroll_into_view_if_needed()
+    box = view.bounding_box()
+    view.click(position={"x": 30, "y": box["height"] / 4})
+    handle = page.locator('[data-comp-handle]')
+    assert abs(int(handle.get_attribute('aria-valuenow')) - 25) <= 1
+    view.focus()
+    page.keyboard.down('Space')
+    assert not after.is_visible()
+    page.keyboard.up('Space')
+    after.wait_for(state="visible", timeout=3000)
+    page.select_option('#comparison-mode', 'pair')
+    assert not handle.is_visible()
+    assert before.bounding_box()['x'] < after.bounding_box()['x']
+    view.hover(position={'x': box['width'] / 4, 'y': box['height'] / 2})
+    page.mouse.wheel(0, -400)
+    page.wait_for_function("document.querySelector('[data-comp-before]').getBoundingClientRect().width > 90")
+    page.mouse.down()
+    page.mouse.move(box['x'] + box['width'] / 4 + 10, box['y'] + box['height'] / 2)
+    page.mouse.up()
+    assert before.get_attribute('style') == after.get_attribute('style')
+    page.click('#comparison-rotate')
+    assert 'rotate(90deg)' in after.get_attribute('style')
+    page.click('#comparison-clean')
+    assert not page.locator('#badge-after').is_visible()
+    view.dblclick(position={"x": 35, "y": 35})
+    assert page.locator('#badge-after').is_visible()
+    assert after.bounding_box()['width'] == 48
+    assert after.get_attribute('src') == original_url
+    with page.expect_download() as event:
+        page.click('#download-zip-btn')
+    with ZipFile(event.value.path()) as archive:
+        names = archive.namelist()
+        assert archive.testzip() is None
+        assert len(set(names)) == 321, (len(names), names[:6])
+        for suffix in ('.jpg', '.png', '.webp'):
+            assert sum(name.endswith(suffix) for name in names) == 107, names[:6]
+    assert not errors, errors
+    browser.close()
+    server.shutdown()

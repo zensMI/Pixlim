@@ -79,3 +79,11 @@ A importação por URL depende da permissão CORS do servidor da imagem. O bookm
 ```bash
 npm test
 ```
+
+### Revisar um lote
+
+Use ← e → para percorrer a lista filtrada. Marque imagens como aprovadas, rejeitadas ou favoritas e filtre pela avaliação. As marcações duram enquanto o lote permanece aberto. Os filtros não alteram o conteúdo do ZIP.
+
+No comparador, escolha a cortina vertical, horizontal ou a vista lado a lado. A roda amplia a região sob o cursor. Segure Espaço para conferir o original ou arraste com Espaço para mover a prévia ampliada. Clique duas vezes para restaurar a posição, a rotação e o zoom. A rotação da prévia não afeta a exportação.
+
+Com Playwright para Python e Chromium instalados, execute `python tests/browser_batch.py` para verificar o processamento offline, a revisão e o ZIP de 107 imagens em três formatos. O teste inicia um servidor temporário na interface local.

@@ -296,6 +296,7 @@ function renderSelectedItem() {
 
 function renderBatchGrid() {
   els.batchSection.hidden = state.items.length < 2;
+  batchField('review').hidden = els.batchSection.hidden;
   if (els.batchSection.hidden) return;
 
   const done = state.items.filter(({ status }) => status === 'done');

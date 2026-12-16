@@ -1,87 +1,157 @@
-/**
- * Interactive Before/After image comparator with draggable slider and 100% zoom toggle.
- * @param {HTMLElement} containerEl
- */
-export function createComparator(containerEl) {
-  let position = 50; // percentage 0..100
-  let zoomed = false;
-  let dragging = false;
+export function createComparator(view) {
+  const before = view.querySelector('[data-comp-before]');
+  const after = view.querySelector('[data-comp-after]');
+  const clip = view.querySelector('[data-comp-clip]');
+  const handle = view.querySelector('[data-comp-handle]');
+  const zoom = view.querySelector('[data-comp-zoom]');
+  const control = (id) => document.getElementById('comparison-' + id);
+  const mode = control('mode');
+  const horizontal = () => mode.value === 'horizontal';
+  const paired = () => mode.value === 'pair';
+  let position = 50;
+  let rotation = 0;
+  let scale = 1;
+  let x = 0;
+  let y = 0;
+  let space = false;
+  let drag = null;
 
-  const beforeImg = containerEl.querySelector('[data-comp-before]');
-  const afterImg = containerEl.querySelector('[data-comp-after]');
-  const afterClip = containerEl.querySelector('[data-comp-clip]');
-  const handleEl = containerEl.querySelector('[data-comp-handle]');
-  const zoomBtn = containerEl.querySelector('[data-comp-zoom]');
-
-  function setPosition(pct) {
-    position = Math.min(100, Math.max(0, pct));
-    afterClip.style.clipPath = `inset(0 0 0 ${position}%)`;
-    handleEl.style.left = `${position}%`;
-    handleEl.setAttribute('aria-valuenow', String(Math.round(position)));
+  function divide(value) {
+    position = Math.max(0, Math.min(100, value));
+    const pct = position + '%';
+    clip.style.clipPath = paired() ? 'none' : horizontal() ? `inset(${pct} 0 0 0)` : `inset(0 0 0 ${pct})`;
+    handle.hidden = paired();
+    handle.style.left = horizontal() ? '0' : pct;
+    handle.style.top = horizontal() ? pct : '0';
+    handle.setAttribute('aria-valuenow', String(Math.round(position)));
+    handle.setAttribute('aria-orientation', horizontal() ? 'vertical' : 'horizontal');
+    handle.firstElementChild.textContent = horizontal() ? '↕' : '↔';
   }
 
-  function updateFromClientX(clientX) {
-    const rect = containerEl.getBoundingClientRect();
-    if (rect.width <= 0) return;
-    const pct = ((clientX - rect.left) / rect.width) * 100;
-    setPosition(pct);
+  function fit(image) {
+    const { naturalWidth: w, naturalHeight: h } = image;
+    if (!w || !h || !clip.clientWidth || !clip.clientHeight) return 1;
+    const sideways = rotation % 180 !== 0;
+    return Math.min(1, clip.clientWidth / (sideways ? h : w), clip.clientHeight / (sideways ? w : h));
   }
 
-  handleEl.addEventListener('pointerdown', (e) => {
+  function paint() {
+    for (const image of [before, after]) {
+      image.style.transform = `translate(${x}px, ${y}px) rotate(${rotation}deg) scale(${fit(image) * scale})`;
+    }
+    const native = fit(before) < 1 || fit(after) < 1;
+    zoom.textContent = scale !== 1 ? 'Ajustar à tela' : native ? 'Zoom 100%' : 'Zoom 200%';
+    zoom.setAttribute('aria-pressed', String(scale !== 1));
+  }
+
+  function resetZoom() {
+    scale = 1;
+    x = y = rotation = 0;
+    divide(50);
+    paint();
+  }
+
+  for (const image of [before, after]) image.addEventListener('load', paint);
+  new ResizeObserver(paint).observe(clip);
+  zoom.onclick = () => {
+    const nativeScale = Math.max(1 / fit(before), 1 / fit(after));
+    scale = scale === 1 ? (nativeScale === 1 ? 2 : nativeScale) : 1;
+    x = y = 0;
+    paint();
+  };
+  mode.onchange = () => {
+    view.classList.toggle('pair', paired());
+    view.classList.toggle('horizontal', horizontal());
+    resetZoom();
+  };
+  control('background').onchange = (e) => { view.style.background = e.target.value; };
+  control('rotate').onclick = () => {
+    rotation = (rotation + 90) % 360;
+    x = y = 0;
+    paint();
+  };
+  control('clean').onclick = (e) => {
+    e.currentTarget.setAttribute('aria-pressed', String(view.classList.toggle('clean')));
+  };
+  const full = control('full');
+  full.hidden = !document.fullscreenEnabled;
+  full.onclick = async () => {
+    try { await view.requestFullscreen(); }
+    catch { full.textContent = 'Tela cheia indisponível'; }
+  };
+
+  function release() {
+    space = false;
+    drag = null;
+    view.classList.remove('original');
+  }
+  window.addEventListener('blur', release);
+  window.addEventListener('keydown', (e) => {
+    if (e.code !== 'Space' || e.defaultPrevented || !view.offsetWidth ||
+        e.target.closest('button, input, select, textarea, [contenteditable], dialog') ||
+        view.getBoundingClientRect().bottom < 0 || view.getBoundingClientRect().top > innerHeight) return;
     e.preventDefault();
-    dragging = true;
-    handleEl.setPointerCapture(e.pointerId);
-  });
-
-  containerEl.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('[data-comp-zoom]')) return;
-    dragging = true;
-    updateFromClientX(e.clientX);
-  });
-
-  window.addEventListener('pointermove', (e) => {
-    if (!dragging) return;
-    updateFromClientX(e.clientX);
-  });
-
-  window.addEventListener('pointerup', () => {
-    dragging = false;
-  });
-
-  handleEl.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      setPosition(position - 3);
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      setPosition(position + 3);
+    if (!e.repeat) {
+      space = true;
+      view.classList.add('original');
     }
   });
+  window.addEventListener('keyup', (e) => { if (e.code === 'Space') release(); });
+  view.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || e.metaKey) return;
+    e.preventDefault();
+    const rect = e.target.closest('.comparator-layer')?.getBoundingClientRect() || view.getBoundingClientRect();
+    const next = Math.min(Math.max(32, 2 / fit(before)), Math.max(1, scale * Math.exp(-e.deltaY * .002)));
+    const dx = e.clientX - rect.left - rect.width / 2;
+    const dy = e.clientY - rect.top - rect.height / 2;
+    x = next === 1 ? 0 : dx - (dx - x) * next / scale;
+    y = next === 1 ? 0 : dy - (dy - y) * next / scale;
+    scale = next;
+    paint();
+  }, { passive: false });
 
-  if (zoomBtn) {
-    zoomBtn.addEventListener('click', () => {
-      zoomed = !zoomed;
-      containerEl.classList.toggle('is-zoomed', zoomed);
-      zoomBtn.textContent = zoomed ? 'Ajustar à tela' : 'Zoom 100%';
-      zoomBtn.setAttribute('aria-pressed', String(zoomed));
-    });
+  function move(e) {
+    if (drag?.id !== e.pointerId) return;
+    if (drag.pan) {
+      x = e.clientX - drag.left;
+      y = e.clientY - drag.top;
+      paint();
+    } else {
+      const rect = view.getBoundingClientRect();
+      divide(100 * (horizontal() ? (e.clientY - rect.top) / rect.height : (e.clientX - rect.left) / rect.width));
+    }
   }
-
-  setPosition(50);
-
+  view.onpointerdown = (e) => {
+    if (!e.isPrimary || e.button || e.target.closest('button')) return;
+    const pan = space || paired();
+    if (pan && scale === 1) return;
+    if (!pan && view.classList.contains('clean')) return;
+    view.focus({ preventScroll: true });
+    view.setPointerCapture(e.pointerId);
+    view.classList.remove('original');
+    drag = { id: e.pointerId, pan, left: e.clientX - x, top: e.clientY - y };
+    move(e);
+  };
+  view.onpointermove = move;
+  view.onlostpointercapture = () => { drag = null; };
+  view.ondblclick = (e) => {
+    if (e.target.closest('button')) return;
+    view.classList.remove('clean');
+    control('clean').setAttribute('aria-pressed', 'false');
+    resetZoom();
+  };
+  handle.onkeydown = (e) => {
+    const keys = horizontal() ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
+    if (!keys.includes(e.key)) return;
+    e.preventDefault();
+    divide(position + (e.key === keys[0] ? -3 : 3));
+  };
+  resetZoom();
   return {
     setImages(beforeUrl, afterUrl) {
-      beforeImg.src = beforeUrl || '';
-      afterImg.src = afterUrl || beforeUrl || '';
-      setPosition(50);
+      if (before.getAttribute('src') !== beforeUrl) before.src = beforeUrl || '';
+      after.src = afterUrl || beforeUrl || '';
     },
-    resetZoom() {
-      zoomed = false;
-      containerEl.classList.remove('is-zoomed');
-      if (zoomBtn) {
-        zoomBtn.textContent = 'Zoom 100%';
-        zoomBtn.setAttribute('aria-pressed', 'false');
-      }
-    }
+    resetZoom
   };
 }

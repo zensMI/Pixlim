@@ -69,7 +69,23 @@
 
       <main id="workspace" class="workspace" hidden>
         <section class="card comparator-wrap">
-          <div id="comparator" class="comparator" aria-label="Comparador antes e depois">
+          <div class="field-row batch-tools">
+            <select id="comparison-mode" class="select" aria-label="Comparação">
+              <option value="vertical">Cortina vertical</option>
+              <option value="horizontal">Cortina horizontal</option>
+              <option value="pair">Lado a lado</option>
+            </select>
+            <select id="comparison-background" class="select" aria-label="Fundo da comparação">
+              <option value="">Transparência</option>
+              <option value="white">Fundo claro</option>
+              <option value="#151515">Fundo escuro</option>
+            </select>
+            <button type="button" class="chip-btn" id="comparison-rotate">Girar prévia</button>
+            <button type="button" class="chip-btn" id="comparison-clean" aria-pressed="false">Prévia limpa</button>
+            <button type="button" class="chip-btn" id="comparison-full">Tela cheia</button>
+          </div>
+          <small>Segure Espaço para ver o original. Use a roda para ampliar, Espaço + arrastar para mover e clique duas vezes para restaurar.</small>
+          <div tabindex="0" id="comparator" class="comparator" aria-label="Comparador antes e depois">
             <div class="comparator-layer">
               <img data-comp-before alt="Imagem original" />
             </div>
@@ -98,6 +114,20 @@
             >
               Zoom 100%
             </button>
+          </div>
+
+          <div id="batch-review" hidden>
+            <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="review-prev" aria-label="Imagem anterior">←</button>
+              <span id="review-name" aria-live="polite" style="overflow-wrap:anywhere"></span>
+              <button type="button" class="chip-btn" id="review-next" aria-label="Próxima imagem">→</button>
+              <select id="review-mark" class="select" aria-label="Revisão da imagem">
+                <option value="">Sem avaliação</option>
+                <option value="approved">Aprovada</option>
+                <option value="rejected">Rejeitada</option>
+                <option value="favorite">Favorita</option>
+              </select>
+            </div>
           </div>
 
           <div class="stats-bar">
@@ -354,6 +384,11 @@
               <option value="">Ordem da fila</option><option value="name:asc">Nome</option>
               <option value="originalSize:desc">Tamanho original</option><option value="savingsPercent:desc">Economia</option>
               <option value="dimensions:desc">Dimensões</option><option value="status:asc">Status</option>
+            </select>
+          </label>
+          <label>Avaliação
+            <select id="batch-review-filter" class="select" aria-label="Filtrar por avaliação">
+              <option value="all">Todas as avaliações</option>
             </select>
           </label>
           <label>Status
