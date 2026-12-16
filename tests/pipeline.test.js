@@ -674,3 +674,43 @@ it('matches circular mask extrema and Gaussian alpha against direct references',
     }
   }
 });
+
+import { fillHoles, reduceNoise, refineEdges, retouch, sharpenCanvas } from '../src/pipeline/restoration.js';
+
+describe('restoration', () => {
+  function sample() {
+    const img = createImageData(7, 7);
+    for (let i = 0; i < img.data.length; i += 4) img.data.set([80, 60, 40, 255], i);
+    return img;
+  }
+
+  it('fills enclosed holes within the area limit only', () => {
+    const img = sample();
+    for (const p of [0, 1, 24, 25]) img.data[p * 4 + 3] = 0;
+    assert.deepEqual(fillHoles(img, 1), img);
+    const result = fillHoles(img, 2);
+    assert.equal(result.data[3], 0);
+    assert.equal(result.data[99], 255);
+    assert.equal(img.data[99], 0);
+  });
+
+  it('removes a white matte and retains partial alpha', () => {
+    const img = sample();
+    img.data.set([127, 127, 255, 128]);
+    assert.deepEqual([...refineEdges(img, { fringe: 'white' }).data.slice(0, 4)], [0, 0, 255, 128]);
+  });
+
+  it('respects median intensity and heals from surrounding pixels', () => {
+    const img = sample();
+    img.data.set([255, 255, 255, 255], 96);
+    assert.deepEqual(reduceNoise(img, 'median', 0), img);
+    assert.deepEqual(reduceNoise(img, 'median', 1), sample());
+    assert.deepEqual(retouch(img, [{ kind: 'spot', x: .5, y: .5, radius: 15 }]), sample());
+  });
+
+  it('skips automatic sharpening at full size and safe sharpening on PNG', () => {
+    const canvas = { width: 7, height: 7, getContext: () => assert.fail('unexpected filter') };
+    sharpenCanvas(canvas, { method: 'auto', sourceWidth: 7, sourceHeight: 7 }, 'image/webp');
+    sharpenCanvas(canvas, { method: 'safe' }, 'image/png');
+  });
+});

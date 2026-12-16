@@ -1043,3 +1043,15 @@ body {
   cursor: crosshair;
 }
 #cutout-panel input[type=file] { max-width: 100%; min-width: 0; }
+
+.restore-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.restore-pair figure { margin: 0; text-align: center; font-size: .85rem; }
+.restore-pair canvas {
+  display: block;
+  width: 100%;
+  height: 250px;
+  background: repeating-conic-gradient(#404048 0 25%, #25252a 0 50%) 0 0 / 20px 20px;
+  cursor: grab;
+  touch-action: none;
+}
+#restore-settings label { display: block; margin: .4rem 0; }

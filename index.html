@@ -222,6 +222,25 @@
               <div class="stat-sub" id="stat-quality-info">—</div>
             </div>
           </div>
+          <details class="batch-options" id="restore-panel">
+            <summary>Visualização de nitidez e retoques</summary>
+            <div class="field-row batch-tools">
+              <label>Ampliação<select id="restore-zoom" class="select"><option value="1">100%</option><option value="2">200%</option></select></label>
+              <label>Ferramenta<select id="restore-tool" class="select">
+                <option value="pan">Mover prévia</option><option value="eye">Olhos vermelhos</option>
+                <option value="spot">Corrigir mancha</option>
+              </select></label>
+              <label>Raio (% do lado menor)<input id="restore-brush" class="input" type="number" value="2" min=".1" max="20" step=".1" /></label>
+              <button type="button" id="restore-undo" class="chip-btn">Desfazer ponto</button>
+              <button type="button" id="restore-clear" class="chip-btn">Limpar pontos</button>
+            </div>
+            <small>Arraste para navegar. Com a ferramenta escolhida, clique na prévia da saída para retocar a imagem selecionada. Em lote, clique em Comprimir Lote para atualizar.</small>
+            <div class="restore-pair">
+              <figure><canvas id="restore-before"></canvas><figcaption>Original</figcaption></figure>
+              <figure><canvas id="restore-after"></canvas><figcaption>Saída</figcaption></figure>
+            </div>
+            <p id="restore-status" class="stat-sub" role="status"></p>
+          </details>
           <details class="batch-options" id="cutout-panel">
             <summary>Recorte de fundo e máscara</summary>
             <p class="stat-sub">A remoção e os ajustes valem para o lote. Os traços pertencem à imagem selecionada. Use PNG ou WebP para manter a transparência.</p>
@@ -582,6 +601,56 @@
               <option value="denoise">Redução de ruído</option>
               <option value="removeWhiteBackground">Remover fundo branco</option>
             </select>
+          </details>
+
+          <details class="field" id="restore-settings">
+            <summary>Nitidez e restauração</summary>
+            <label>Perfil de restauração
+              <select id="restore-profile" class="select">
+                <option value="">Nenhum</option><option value="doc">Documento escaneado</option>
+                <option value="text">Texto em slides</option><option value="small">Reconstruir bordas de texto pequeno</option>
+                <option value="dark">Foto subexposta</option><option value="glare">Atenuar reflexos</option>
+                <option value="code">QR Code e código de barras</option>
+              </select>
+            </label>
+            <label>Nitidez de saída
+              <select class="select" id="restore-method">
+                <option value="">Desativada</option><option value="auto">Automática após redução</option>
+                <option value="manual">Máscara de nitidez</option><option value="edges">Só bordas (Sobel)</option>
+                <option value="safe">Pós-compressão segura · WebP e AVIF</option>
+              </select>
+            </label>
+            <div class="field-row batch-tools" id="restore-manual" hidden>
+              <label>Quantidade (%)<input class="input" id="restore-amount" type="number" value="100" min="0" max="300" /></label>
+              <label>Raio (px)<input class="input" id="restore-radius" type="number" value="1.5" step=".25" min=".5" max="8" /></label>
+              <label>Limiar<input class="input" id="restore-threshold" type="number" value="2" min="0" max="255" /></label>
+            </div>
+            <label>Clareza por passa-altas (%)<input class="input" id="restore-clarity" type="number" min="0" max="150" value="0" /></label>
+            <label>Reduzir ruído
+              <select id="restore-noise" class="select">
+                <option value="">Desativado</option><option value="luma">Luminância · bilateral</option>
+                <option value="chroma">Manchas de cor</option><option value="median">Mediana · poeira</option>
+                <option value="moire">Moiré leve</option><option value="skin">Suavizar pele preservando bordas</option>
+              </select>
+            </label>
+            <label class="checkbox-row"><input id="restore-deblock" type="checkbox" /> Suavizar blocos JPEG</label>
+            <label>Intensidade de redução de ruído e blocos (%)<input class="input" id="restore-strength" type="number" value="65" min="0" max="100" /></label>
+            <label class="checkbox-row"><input id="restore-deband" type="checkbox" /> Suavizar faixas em gradientes</label>
+            <label class="checkbox-row"><input id="restore-antialias" type="checkbox" /> Suavizar serrilhado do recorte</label>
+            <label>Remover halo do recorte
+              <select id="restore-fringe" class="select">
+                <option value="">Nenhum</option><option value="white">Branco</option><option value="black">Preto</option>
+              </select>
+            </label>
+            <label>Preencher furos de até (pixels de área)<input class="input" id="restore-holes" type="number" value="0" min="0" max="4096" /></label>
+            <label>Ampliar ilustrações (HQX)
+              <select id="restore-factor" class="select">
+                <option value="1">Sem ampliação</option><option value="2">2×</option>
+                <option value="3">3×</option><option value="4">4×</option>
+              </select>
+            </label>
+            <small>HQX aceita até 4096 px por lado após ampliar. O alvo e o preset podem reduzir a saída. Para retoques por clique, abra a visualização de nitidez.</small>
+            <button type="button" class="chip-btn" id="restore-reset">Redefinir ajustes gerais</button>
           </details>
 
           <details class="field" id="stamp-editor">

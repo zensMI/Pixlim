@@ -1,3 +1,4 @@
+import { restoreCanvas, sharpenCanvas } from '../pipeline/restoration.js';
 import { canvasToBlob, createCanvas, renderImage } from './compressor.js';
 import { readAnimation } from './animation-input.js';
 import { createZipBlob } from './zip.js';
@@ -25,12 +26,14 @@ export async function processAnimation(bitmap, mode, options, edit) {
         const noisy = runPipeline(frame, [{ op: 'privacyNoise' }]);
         frame.data = noisy.data;
       }
-      if (options.stamps?.length || options.cutout) {
+      if (options.stamps?.length || options.cutout || options.restore || options.sharpen) {
         const { drawStamps } = await import('../pipeline/stamps.js');
         const canvas = createCanvas(frame.width, frame.height);
         const ctx = canvas.getContext('2d');
         ctx.putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
         const target = options.cutout ? await (await import('../pipeline/cutout.js')).applyCutout(canvas, options.cutout) : canvas;
+        await restoreCanvas(target, options.restore);
+        sharpenCanvas(target, options.sharpen, 'png');
         await drawStamps(target, options.stamps);
         frame.width = target.width;
         frame.height = target.height;
@@ -47,9 +50,12 @@ export async function processAnimation(bitmap, mode, options, edit) {
   for (const frame of frames) {
     const canvas = createCanvas(frame.width, frame.height);
     canvas.getContext('2d').putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
-    const output = options.cutout || options.rotation || options.steps?.length || options.stamps?.length
+    const output = options.restore || options.cutout || options.rotation || options.steps?.length || options.stamps?.length
       ? await edit(canvas, options)
       : renderImage(canvas, options.maxW, options.maxH);
+    if (options.sharpen) sharpenCanvas(output, {
+      ...options.sharpen, sourceWidth: frame.width, sourceHeight: frame.height
+    }, requestedFormat);
     edited.push(readCanvas(output, frame.delayMs));
   }
 

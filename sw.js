@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v34';
+const CACHE_NAME = 'pixlim-v35';
 const ASSETS = [
   './',
   './index.html',
@@ -60,6 +60,10 @@ const ASSETS = [
   './src/core/process-image.js',
   './src/pipeline/color.js',
   './src/pipeline/filters.js',
+  './src/pipeline/restoration.js',
+  './src/ui/restoration.js',
+  './public/codecs/hqx/squooshhqx.js',
+  './public/codecs/hqx/squooshhqx_bg.wasm',
   './src/pipeline/geometry.js',
   './src/pipeline/image-data.js',
   './src/pipeline/pipeline.js',
@@ -123,7 +127,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   const vendorPath = new URL('./public/codecs/', self.registration.scope).pathname;
-  const cacheOnDemand = new URL(event.request.url).pathname.startsWith(vendorPath);
+  const path = new URL(event.request.url).pathname;
+  const cacheOnDemand = path.startsWith(vendorPath) && !path.startsWith(vendorPath + 'hqx/');
   event.respondWith((async () => {
     const cache = await caches.open(cacheOnDemand ? 'pixlim-codec-assets-v1' : CACHE_NAME);
     const cached = await cache.match(event.request, { ignoreSearch: event.request.mode === 'navigate' });

@@ -1,3 +1,4 @@
+import { sharpenCanvas } from '../pipeline/restoration.js';
 import { calcSize, DEFAULT_MAX_DIMENSION } from './resizer.js';
 
 /**
@@ -69,10 +70,12 @@ export async function compressImage(
     maxH = DEFAULT_MAX_DIMENSION,
     format = 'image/webp',
     quality = 0.8,
+    sharpen,
     backgroundColor = '#ffffff'
   } = {}
 ) {
   const canvas = renderImage(bitmap, maxW, maxH, format === 'image/jpeg' ? backgroundColor : null);
+  sharpenCanvas(canvas, sharpen, format);
   const clampedQ = Math.min(1, Math.max(0, quality));
   const blob = await canvasToBlob(canvas, format, clampedQ);
 
@@ -95,6 +98,7 @@ export async function compressToTarget(
     backgroundColor = '#ffffff',
     minQuality = 0.25,
     maxQuality = 0.95,
+    sharpen,
     preserveDimensions = false
   }
 ) {
@@ -109,6 +113,7 @@ export async function compressToTarget(
 
   while (true) {
     const canvas = renderImage(bitmap, w, h, format === 'image/jpeg' ? backgroundColor : null);
+    sharpenCanvas(canvas, sharpen, format);
     const encode = async (quality) => {
       attempts++;
       const blob = await canvasToBlob(canvas, format, quality);

@@ -1,3 +1,4 @@
+import { sharpenCanvas } from '../pipeline/restoration.js';
 import { drawStamps } from '../pipeline/stamps.js';
 import { canvasToBlob, createCanvas, renderImage } from './compressor.js';
 import { createZipBlob } from './zip.js';
@@ -32,11 +33,12 @@ function solidColor(color) {
   return color && color !== 'transparent' ? color : null;
 }
 
-export async function exportPresetPack(bitmap, preset, stamps) {
+export async function exportPresetPack(bitmap, preset, stamps, sharpen) {
   const files = [];
   const favicon = preset.id === 'favicon-pack';
   for (const variant of preset.variants) {
     const canvas = fitPresetImage(bitmap, { ...preset, ...variant });
+    sharpenCanvas(canvas, sharpen, 'png');
     await drawStamps(canvas, stamps);
     files.push({ name: `${variant.id}.png`, data: await canvasToBlob(canvas, 'image/png') });
   }

@@ -1,3 +1,4 @@
+import { bindRestoration } from './ui/restoration.js';
 import { bindCutoutEditor } from './ui/cutout-editor.js';
 import { bindAnnotations } from './ui/annotations.js';
 import { bindStampEditor } from './ui/stamp-editor.js';
@@ -302,6 +303,7 @@ function renderSelectedItem() {
 
   tagField('lossless').disabled = journalism.checked || item.mimeType !== 'image/jpeg';
   comparisonTools.update(item);
+  restoration.update(item);
   annotations.update(item);
   cutoutEditor.update(item);
   els.compressBtn.textContent =
@@ -516,6 +518,7 @@ async function compressAll({ items = state.items } = {}) {
   const perturb = document.getElementById('stamp-noise').checked;
   const editor = readStamps();
   const cutoutFor = cutoutEditor.settings();
+  const restoreFor = restoration.read();
   const extraFormats = batch
     ? ['jpeg', 'webp', 'png', 'avif'].filter((format) => batchField(`extra-${format}`).checked)
       .map((format) => `image/${format}`)
@@ -549,7 +552,7 @@ async function compressAll({ items = state.items } = {}) {
         if (getSelectedItem() === item) els.downloadBtn.disabled = true;
         renderBatchGrid();
         const stamps = await editor.resolve(item, state.items.indexOf(item) + 1, privateMode);
-        const opts = { ...settings.options, cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
+        const opts = { ...settings.options, ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
         if (privateMode || perturb) {
           opts.journalism = true;
           opts.steps = [...(opts.steps ?? []), { op: 'privacyNoise' }];
@@ -962,6 +965,7 @@ els.outputFormat.addEventListener('change', () => {
 for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPriority]) {
   input.addEventListener('change', scheduleAutoRecompress);
 }
+const restoration = bindRestoration(scheduleAutoRecompress);
 const cutoutEditor = bindCutoutEditor({
   getItems: () => state.items,
   getOptions: (item) => (item.settings ?? workflowSettings(item) ?? readOptions(item)).options,
@@ -1079,6 +1083,7 @@ function removeBatchItems(items) {
     updateContext(null, null);
     imageAnalysis.reset();
     cutoutEditor.update(null);
+    restoration.update(null);
     annotations.update(null);
     comparisonTools.update(null);
   } else {

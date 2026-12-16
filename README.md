@@ -165,3 +165,11 @@ Confira o canal alfa ou a composição final. O seletor de fundo do comparador a
 **Pacote de stickers WebP** usa as imagens estáticas do lote, os recortes e o preset de 512 × 512 com limite de 100 KB por arquivo. Exporte com fundo transparente para manter os recortes. O ZIP contém os arquivos WebP para importar no aplicativo de destino.
 
 Execute `python tests/browser_cutout.py` com Playwright, Chromium, NumPy e OpenCV para verificar localmente máscaras, composição e stickers.
+
+### Nitidez e restauração
+
+Escolha o perfil e os filtros nos ajustes de restauração. Na comparação a 100% ou 200%, arraste para mover as duas vistas ou clique na saída para corrigir olhos vermelhos e manchas. Cada imagem guarda seus pontos durante a sessão. Em lote, clique em Comprimir para atualizar as saídas.
+
+A nitidez é aplicada após o redimensionamento, antes da codificação. O modo automático atua nas reduções e o perfil seguro aplica nitidez leve em WebP e AVIF. O HQX local amplia ilustrações em 2×, 3× ou 4× até 4096 px por lado. Os limites de dimensão da exportação ainda podem reduzir a saída. Os filtros de recuperação ajustam os pixels disponíveis e não recuperam detalhes perdidos em áreas totalmente brancas ou pretas.
+
+Execute `python tests/browser_restoration.py` para verificar no Chromium offline o ZIP com retoques individuais, o HQX e a saída binária para códigos.

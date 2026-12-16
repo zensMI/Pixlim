@@ -1,3 +1,4 @@
+import { restoreCanvas, sharpenCanvas } from '../pipeline/restoration.js';
 import { drawStamps } from '../pipeline/stamps.js';
 import { canvasToBlob, compressImage, compressToTarget, renderImage } from './compressor.js';
 import { detectAvifSupport, resolveOutputFormat } from './converter.js';
@@ -9,13 +10,16 @@ export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
 );
 
 export async function processImage(bitmap, mode, options) {
+  if (options.sharpen && !options.sharpen.sourceWidth && bitmap) {
+    options = { ...options, sharpen: { ...options.sharpen, sourceWidth: bitmap.width, sourceHeight: bitmap.height } };
+  }
   if (options.preset) return processPreset(bitmap, options);
 
   if (ANIMATION_OUTPUTS.has(options.requestedFormat)) {
     const { processAnimation } = await import('./animation-job.js');
     return processAnimation(bitmap, mode, options, editSource);
   }
-  const source = options.cutout || options.rotation || options.steps?.length || options.stamps?.length ? await editSource(bitmap, options) : bitmap;
+  const source = options.restore || options.cutout || options.rotation || options.steps?.length || options.stamps?.length ? await editSource(bitmap, options) : bitmap;
   const originalCodec = options.requestedFormat === 'original'
     ? LOCAL_RASTER_FORMATS.find(({ mimeType, decodeOnly }) => mimeType === options.originalType && !decodeOnly)
     : undefined;
@@ -74,12 +78,13 @@ export async function processWithThumbnail(bitmap, mode, options) {
 async function processPreset(bitmap, options) {
   const { exportPresetPack, fitPresetImage, setPrintDensity } = await import('./preset-image.js');
   const { preset, rotation, steps } = options;
-  const source = options.cutout || rotation || steps?.length ? await editSource(bitmap, { ...options, stamps: [] }) : bitmap;
-  if (preset.pack) return exportPresetPack(source, preset, options.stamps);
+  const source = options.restore || options.cutout || rotation || steps?.length ? await editSource(bitmap, { ...options, stamps: [] }) : bitmap;
+  if (preset.pack) return exportPresetPack(source, preset, options.stamps, options.sharpen);
   const fitted = await drawStamps(fitPresetImage(source, preset), options.stamps);
   const result = await processImage(fitted, preset.maxBytes ? 'target' : 'quality', {
     requestedFormat: preset.outputOverride ?? (preset.progressive ? 'mozjpeg' : preset.format === 'pdf' ? 'pdf' : `image/${preset.format}`),
     originalType: options.originalType,
+    sharpen: options.sharpen,
     maxW: fitted.width,
     maxH: fitted.height,
     quality: preset.quality,
@@ -93,14 +98,14 @@ async function processPreset(bitmap, options) {
   return { ...result, blob, size: blob.size, dpi: preset.dpi };
 }
 
-async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps, cutout }) {
+async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps, cutout, restore }) {
   const { runPipeline } = await import('../pipeline/pipeline.js');
   const swapsAxes = rotation % 180 !== 0;
   const source = renderImage(bitmap, swapsAxes ? maxH : maxW, swapsAxes ? maxW : maxH);
   async function finish() {
-    if (!cutout) return drawStamps(source, stamps);
+    if (!cutout) return drawStamps(await restoreCanvas(source, restore), stamps);
     const { applyCutout } = await import('../pipeline/cutout.js');
-    return drawStamps(await applyCutout(source, cutout), stamps);
+    return drawStamps(await restoreCanvas(await applyCutout(source, cutout), restore), stamps);
   }
   if (!rotation && !steps.length) return finish();
   const operations = rotation ? [{ op: 'rotate90', steps: rotation / 90 }, ...steps] : steps;
@@ -127,6 +132,7 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
   let sizes = [...iconSizes];
   let canvas = renderImage(bitmap, Math.min(options.maxW ?? maxDimension, maxDimension),
     Math.min(options.maxH ?? maxDimension, maxDimension), background);
+  sharpenCanvas(canvas, options.sharpen, codec.id);
   let encoded;
   let attempts = 0;
 
@@ -152,6 +158,7 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
 
     const scale = Math.min(0.85, Math.sqrt(options.targetBytes / encoded.bytes.length));
     canvas = renderImage(bitmap, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), background);
+    sharpenCanvas(canvas, options.sharpen, codec.id);
   }
 
   const blob = new Blob([encoded.bytes], { type: encoded.mimeType });
