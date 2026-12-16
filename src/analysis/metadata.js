@@ -19,6 +19,7 @@ const EXIF_TAGS = {
   0x0132: 'DateTime',
   0x013b: 'Artist',
   0x8298: 'Copyright',
+  0x9c9e: 'XPKeywords',
   0x8769: 'ExifIFDPointer',
   0x8825: 'GPSInfoIFDPointer',
   // ExifIFD
@@ -166,6 +167,9 @@ function readTiffValue(view, bytes, tiffStart, entryOffset, little) {
 
   if (valueOffset < tiffStart || valueOffset + totalSize > bytes.length) return undefined;
 
+  if (type === 1 && view.getUint16(entryOffset, little) === 0x9c9e) {
+    return new TextDecoder('utf-16le').decode(bytes.subarray(valueOffset, valueOffset + count)).replace(/\0+$/, '');
+  }
   if (type === 2) {
     return readAscii(bytes, valueOffset, count);
   }
@@ -644,24 +648,40 @@ export function readMetadata(input) {
   };
 }
 
-function buildMinimalExifApp1(tags) {
+export function buildMinimalExifApp1(tags) {
   const entries = [];
   const encodeStr = (tag, str) => {
     const encoded = textEncoder.encode(`${str}\0`);
     entries.push({ tag, type: 2, count: encoded.length, data: encoded });
   };
+  for (const [tag, key] of [[0x010e, 'ImageDescription'], [0x010f, 'Make'], [0x0110, 'Model'], [0x0132, 'DateTime']]) {
+    if (tags[key]) encodeStr(tag, tags[key]);
+  }
+  if (Number.isInteger(tags.Orientation) && tags.Orientation >= 1 && tags.Orientation <= 8) {
+    entries.push({ tag: 0x0112, type: 3, count: 1, data: Uint8Array.of(0, tags.Orientation) });
+  }
+  if (tags.XPKeywords) {
+    const data = new Uint8Array((tags.XPKeywords.length + 1) * 2);
+    const words = new DataView(data.buffer);
+    for (let i = 0; i < tags.XPKeywords.length; i++) words.setUint16(2 * i, tags.XPKeywords.charCodeAt(i), true);
+    entries.push({ tag: 0x9c9e, type: 1, count: data.length, data });
+  }
+  if (tags.DateTimeOriginal) entries.push({ tag: 0x8769, type: 4, count: 1, data: new Uint8Array(4) });
   if (tags.Artist) encodeStr(0x013b, String(tags.Artist));
   if (tags.Copyright) encodeStr(0x8298, String(tags.Copyright));
   if (entries.length === 0) return null;
 
+  entries.sort((a, b) => a.tag - b.tag);
   const ifdSize = 2 + entries.length * 12 + 4;
   let extraBytes = 0;
   for (const e of entries) {
-    if (e.data.length > 4) extraBytes += e.data.length;
+    if (e.data.length > 4) extraBytes += e.data.length + e.data.length % 2;
   }
 
-  const tiffLen = 8 + ifdSize + extraBytes;
+  const subOffset = 8 + ifdSize + extraBytes;
+  const tiffLen = subOffset + (tags.DateTimeOriginal ? 38 : 0);
   const segLen = 2 + 6 + tiffLen;
+  if (segLen > 65535) throw new Error('Os metadados excedem o limite EXIF.');
   const out = new Uint8Array(2 + segLen);
   const view = new DataView(out.buffer);
 
@@ -685,12 +705,21 @@ function buildMinimalExifApp1(tags) {
     view.setUint16(pos, e.tag, false);
     view.setUint16(pos + 2, e.type, false);
     view.setUint32(pos + 4, e.count, false);
-    if (e.data.length <= 4) {
+    if (e.tag === 0x8769) {
+      view.setUint32(pos + 8, subOffset);
+      const start = tiff + subOffset;
+      view.setUint16(start, 1);
+      view.setUint16(start + 2, 0x9003);
+      view.setUint16(start + 4, 2);
+      view.setUint32(start + 6, 20);
+      view.setUint32(start + 10, subOffset + 18);
+      out.set(textEncoder.encode(tags.DateTimeOriginal), start + 18);
+    } else if (e.data.length <= 4) {
       out.set(e.data, pos + 8);
     } else {
       view.setUint32(pos + 8, dataCursor, false);
       out.set(e.data, tiff + dataCursor);
-      dataCursor += e.data.length;
+      dataCursor += e.data.length + e.data.length % 2;
     }
   });
   view.setUint32(ifd0 + 2 + entries.length * 12, 0, false);
@@ -739,7 +768,7 @@ export function scrubMetadata(input, options = {}) {
     let offset = 2;
 
     if (mode === 'keep-copyright' && (before.exif.Artist || before.exif.Copyright)) {
-      const minApp1 = buildMinimalExifApp1(before.exif);
+      const minApp1 = buildMinimalExifApp1({ Artist: before.exif.Artist, Copyright: before.exif.Copyright });
       if (minApp1) outChunks.push(minApp1);
     }
 
@@ -765,7 +794,7 @@ export function scrubMetadata(input, options = {}) {
       let strip = false;
       if (marker === 0xffe1) {
         if (mode === 'gps-only') {
-          // Zero out GPSInfoIFDPointer (0x8825) in-place on a copy if Exif
+          // Erase referenced coordinates as well as the directory pointer.
           const header6 = textDecoder.decode(seg.subarray(4, 10));
           if (header6 === 'Exif\0\0') {
             const copy = new Uint8Array(seg);
@@ -779,7 +808,21 @@ export function scrubMetadata(input, options = {}) {
               for (let i = 0; i < count; i++) {
                 const entry = ifd0 + 2 + i * 12;
                 if (entry + 12 <= copy.length && cView.getUint16(entry, little) === 0x8825) {
-                  // Replace tag ID 0x8825 with benign padding tag 0x0000 and zero offset
+                  const gps = tiffStart + cView.getUint32(entry + 8, little);
+                  if (gps + 2 > copy.length) throw new Error('Diretório GPS inválido.');
+                  const size = cView.getUint16(gps, little);
+                  if (gps + 6 + size * 12 > copy.length) throw new Error('Diretório GPS truncado.');
+                  for (let j = 0; j < size; j++) {
+                    const pos = gps + 2 + 12 * j;
+                    const unit = [0, 1, 1, 2, 4, 8, 1, 1, 2, 4, 8, 4, 8][cView.getUint16(pos + 2, little)];
+                    const length = unit * cView.getUint32(pos + 4, little);
+                    if (length > 4) {
+                      const start = tiffStart + cView.getUint32(pos + 8, little);
+                      if (start + length > copy.length) throw new Error('Coordenadas GPS truncadas.');
+                      copy.fill(0, start, start + length);
+                    }
+                  }
+                  copy.fill(0, gps, gps + 6 + size * 12);
                   cView.setUint16(entry, 0x0000, little);
                   cView.setUint32(entry + 8, 0, little);
                   removedTags.push('GPSInfoIFD');
@@ -789,6 +832,10 @@ export function scrubMetadata(input, options = {}) {
             outChunks.push(copy);
             offset += totalSegLen;
             continue;
+          }
+          if (/:(GPSLatitude|GPSLongitude)/i.test(textDecoder.decode(seg))) {
+            strip = true;
+            removedTags.push('XMP(GPS)');
           }
         } else if (mode !== 'ai-prompts-only') {
           strip = true;

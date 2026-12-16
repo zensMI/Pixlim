@@ -8,6 +8,8 @@ from hashlib import sha256
 from json import loads
 from struct import pack
 from zlib import crc32
+from zipfile import ZipFile
+from io import BytesIO
 from base64 import b64decode
 
 from playwright.sync_api import sync_playwright
@@ -30,7 +32,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     xmp = (b'http://ns.adobe.com/xap/1.0/\0'
            b'<rdf:Description exif:GPSLatitude="23,33S" exif:GPSLongitude="46,38W" '
            b'aux:SerialNumber="SN123"><dc:description><rdf:li>=1+2</rdf:li></dc:description></rdf:Description>')
-    tiff = b'II*\0' + pack('<IH', 8, 1) + pack('<HHII', 0x010f, 2, 6, 26) + bytes(4) + b'Canon\0'
+    tiff = b'II*\0' + pack('<IH', 8, 2) + pack('<HHII', 0x010f, 2, 6, 38)
+    tiff += pack('<HHII', 0x0132, 2, 20, 44) + bytes(4) + b'Canon\0' + b'2025:12:31 23:00:00\0'
     exif = b'Exif\0\0' + tiff
     tagged = jpeg[:2] + b''.join(b'\xff\xe1' + pack('>H', len(payload) + 2) + payload
                                   for payload in [exif, xmp]) + jpeg[2:]
@@ -62,6 +65,34 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     page.select_option('#batch-gps-filter', 'yes')
     page.wait_for_function("document.querySelectorAll('.batch-item').length === 1", timeout=5000)
     assert 'camera.jpg' in page.inner_text('#batch-grid')
+    page.click('#tag-editor summary')
+    page.check('#tag-camera')
+    page.fill('#tag-hours', '2')
+    page.fill('#tag-Artist', 'Lúcia')
+    page.fill('#tag-Copyright', '© 2026')
+    page.fill('#tag-XPKeywords', 'céu; azul')
+    page.fill('#tag-ImageDescription', 'Dia claro')
+    edited = download('#tag-lossless')
+    assert edited[edited.index(b'\xff\xda'):] == jpeg[jpeg.index(b'\xff\xda'):]
+    assert b'23,33S' not in edited and b'SN123' not in edited
+    assert b'Canon' in edited and 'Lúcia'.encode() in edited
+    page.select_option('#batch-gps-filter', '')
+    page.locator('#batch-rename-pattern').evaluate("e => e.closest('details').open = true")
+    page.fill('#batch-rename-pattern', '{data}-{camera}-{seq}')
+    page.click('#compress-btn')
+    page.wait_for_selector('#download-zip-btn:enabled')
+    with ZipFile(BytesIO(download('#download-zip-btn'))) as archive:
+        assert '2026-01-01-Canon-001.webp' in archive.namelist(), archive.namelist()
+        assert 'sem-data-sem-camera-002.webp' in archive.namelist()
+    page.click('#inspect-image')
+    updated = loads(download('#export-metadata'))
+    assert updated['output']['exif']['DateTime'] == '2026:01:01 01:00:00'
+    assert updated['output']['exif']['Artist'] == 'Lúcia'
+    assert updated['output']['exif']['Copyright'] == '© 2026'
+    assert updated['output']['exif']['XPKeywords'] == 'céu; azul'
+    assert updated['output']['exif']['ImageDescription'] == 'Dia claro'
+    assert not updated['output']['privacyRisk']['hasGPS']
+    assert page.evaluate("async () => { await document.querySelector('[data-comp-after]').decode(); return true; }")
     png = b64decode(page.evaluate("""() => document.createElement('canvas').toDataURL().split(',')[1]"""))
 
     def chunk(value):

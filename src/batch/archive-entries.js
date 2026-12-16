@@ -8,6 +8,7 @@ export function batchEntries(items, { rename, keepSuffix }) {
     for (const output of item.outputs ?? []) {
       const format = buildOutputFilename('imagem', output.format, false).split('.').at(-1);
       files.push({
+        camera: item.capture?.camera, captureDate: item.captureDate,
         name: item.file.name, relativePath: item.relativePath, format,
         width: output.width, height: output.height, item, output
       });

@@ -50,7 +50,7 @@ export function preserveFolderStructure(files, options = {}) {
       {
         originalName: originalFileName,
         seq: seqStart + idx,
-        date,
+        date, camera: file.camera, captureDate: file.captureDate,
         format: file.format,
         width: file.width,
         height: file.height,

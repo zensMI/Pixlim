@@ -92,6 +92,8 @@ export function formatRenameToken(pattern, context, options = {}) {
     name: baseName,
     slug: slugStr,
     date: dateStr,
+    data: context.captureDate || 'sem-data',
+    camera: context.camera || 'sem-camera',
     seq: seqStr,
     ext: outExt,
     width: context.width != null ? String(context.width) : '',
@@ -100,7 +102,7 @@ export function formatRenameToken(pattern, context, options = {}) {
     preset: context.preset ? String(context.preset) : ''
   };
 
-  let stem = activePattern.replace(/\{(name|slug|date|seq|ext|width|height|format|preset)\}/g, (_, key) => {
+  let stem = activePattern.replace(/\{(name|slug|date|data|camera|seq|ext|width|height|format|preset)\}/g, (_, key) => {
     return tokens[key] ?? '';
   });
 

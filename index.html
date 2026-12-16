@@ -410,10 +410,22 @@
             </div>
           </div>
 
-          <label class="checkbox-row">
-            <input id="strip-exif" type="checkbox" checked disabled />
-            <span>Remover metadados EXIF / GPS (sempre ativo por privacidade)</span>
-          </label>
+          <details class="batch-options" id="tag-editor">
+            <summary>Metadados de saída</summary>
+            <p class="stat-sub">Por padrão, a conversão descarta EXIF e GPS. Para JPEG e WebP, escolha quais campos incluir e clique em Comprimir. As regras valem para todo o lote.</p>
+            <label class="checkbox-row"><input id="tag-credit" type="checkbox" /> Manter autor e copyright do EXIF</label>
+            <label class="checkbox-row"><input id="tag-camera" type="checkbox" /> Manter fabricante, modelo e datas sem GPS</label>
+            <label>Corrigir datas em horas
+              <input class="input" id="tag-hours" type="number" value="0" step="0.25" min="-168" max="168" disabled />
+            </label>
+            <label>Autor<input class="input" id="tag-Artist" maxlength="200" /></label>
+            <label>Direitos autorais<input class="input" id="tag-Copyright" maxlength="300" /></label>
+            <label>Descrição<input class="input" id="tag-ImageDescription" maxlength="1500" /></label>
+            <label>Palavras-chave separadas por ponto e vírgula<input class="input" id="tag-XPKeywords" maxlength="500" /></label>
+            <p class="stat-sub">Campos preenchidos substituem os originais. Outros formatos não recebem estas tags.</p>
+            <button type="button" class="chip-btn" id="tag-lossless">Baixar JPEG original com estas tags</button>
+            <p class="stat-sub">Esta cópia usa o JPEG selecionado sem recompressão nem edições visuais. Preserva orientação e perfil de cor. Substitui EXIF, XMP, IPTC e comentários pelos campos escolhidos.</p>
+          </details>
 
           <label class="checkbox-row">
             <input id="keep-suffix" type="checkbox" checked />
@@ -494,7 +506,7 @@
         <details class="batch-options">
           <summary>Gerenciar lote e exportação</summary>
           <div class="developer-grid">
-            <label>Padrão de nome<input id="batch-rename-pattern" class="input" placeholder="{name}-otimizada" maxlength="160" /></label>
+            <label>Padrão de nome<input id="batch-rename-pattern" class="input" placeholder="{name}-otimizada" maxlength="160" /><small>EXIF · {data}-{camera}-{seq}</small></label>
             <label>Início da sequência<input id="batch-sequence" class="input" type="number" min="0" max="1000000" value="1" /></label>
             <label>Prefixo<input id="batch-prefix" class="input" maxlength="40" /></label>
             <label>Sufixo<input id="batch-suffix" class="input" maxlength="40" /></label>

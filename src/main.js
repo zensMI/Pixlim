@@ -1,3 +1,5 @@
+import { readMetadata } from './analysis/metadata.js';
+import { editJpeg, selectTags, shiftExifDate, tagOutput } from './analysis/tag-editor.js';
 import { bindComparisonTools } from './ui/comparison-tools.js';
 import { bindContextPreview } from './ui/context-preview.js';
 import { batchEntries, batchSummaryRows } from './batch/archive-entries.js';
@@ -294,6 +296,7 @@ function renderSelectedItem() {
     els.honestNotice.hidden = true;
   }
 
+  tagField('lossless').disabled = item.mimeType !== 'image/jpeg';
   comparisonTools.update(item);
   els.compressBtn.textContent =
     state.items.length > 1 ? `Comprimir Lote (${state.items.length})` : 'Comprimir';
@@ -431,9 +434,37 @@ function withByteLimit(settings, target) {
   return { mode: 'target', options: { ...options, targetBytes: Math.min(options.targetBytes ?? Infinity, target) } };
 }
 
+const tagField = (key) => document.getElementById('tag-' + key);
+tagField('camera').onchange = () => { tagField('hours').disabled = !tagField('camera').checked; };
+
+function readTagPolicy() {
+  const fields = {};
+  for (const key of ['Artist', 'Copyright', 'ImageDescription', 'XPKeywords']) {
+    const value = tagField(key).value.trim();
+    if (value) fields[key] = value;
+  }
+  return {
+    fields, camera: tagField('camera').checked, credit: tagField('credit').checked,
+    hours: tagField('camera').checked ? Math.max(-168, Math.min(168, Number(tagField('hours').value))) : 0
+  };
+}
+
+tagField('lossless').onclick = async () => {
+  const item = getSelectedItem();
+  if (!item) return;
+  const policy = readTagPolicy();
+  try {
+    const blob = editJpeg(await item.file.arrayBuffer(), policy);
+    downloadBlob(blob, item.file.name.replace(/\.[^.]+$/, '') + '-tags.jpg');
+  } catch (error) {
+    showToast(error.message, 'error');
+  }
+};
+
 async function compressAll({ items = state.items } = {}) {
   if (state.isLoading || state.isProcessing || state.exporting || items.length === 0) return;
   const batch = state.items.length > 1;
+  const policy = readTagPolicy();
   const extraFormats = batch
     ? ['jpeg', 'webp', 'png', 'avif'].filter((format) => batchField(`extra-${format}`).checked)
       .map((format) => `image/${format}`)
@@ -481,7 +512,17 @@ async function compressAll({ items = state.items } = {}) {
           output.targetMissed = Boolean(limit && output.blob.size > limit);
           if (!outputs.some(({ format }) => format === output.format)) outputs.push(output);
         }
+        if (policy.camera || policy.credit || Object.keys(policy.fields).length) {
+          const source = policy.camera || policy.credit ? readMetadata(await item.file.arrayBuffer()).exif : {};
+          const tags = selectTags(source, policy);
+          for (const output of outputs) {
+            await tagOutput(output, tags);
+            const limit = opts.preset?.maxBytes ?? opts.targetBytes;
+            if (limit && output.blob.size > limit) output.targetMissed = true;
+          }
+        }
         signal.throwIfAborted();
+        item.dateShift = policy.hours;
         const cap = opts.preset?.maxBytes ?? opts.targetBytes;
         first.targetMissed = first.format !== 'application/zip' && Boolean(cap && first.blob.size > cap);
         commitItemOutputs(item, outputs);
@@ -892,8 +933,25 @@ function readBatchRename() {
   };
 }
 
-function getBatchEntries() {
-  return batchEntries(state.items, { rename: readBatchRename(), keepSuffix: els.keepSuffix.checked });
+async function getBatchEntries() {
+  const rename = readBatchRename();
+  const items = state.items.slice();
+  if (/\{(data|camera)\}/.test(rename.pattern)) {
+    for (const item of items) {
+      if (item.capture) continue;
+      try {
+        const { exif } = readMetadata(await item.file.arrayBuffer());
+        item.capture = { camera: exif.Model || exif.Make, date: exif.DateTimeOriginal || exif.DateTime };
+      } catch {
+        item.capture = {};
+      }
+    }
+    for (const item of items) {
+      const date = shiftExifDate(item.capture.date, item.dateShift);
+      item.captureDate = date?.slice(0, 10).replaceAll(':', '-');
+    }
+  }
+  return batchEntries(items, { rename, keepSuffix: els.keepSuffix.checked });
 }
 
 function runPendingImport() {
@@ -1055,12 +1113,12 @@ batchField('notification').addEventListener('change', async (event) => {
 });
 batchField('export-folder').hidden = !isFileSystemAccessSupported();
 batchField('export-folder').addEventListener('click', async () => {
-  const entries = getBatchEntries();
-  if (!entries.length || state.exporting) return;
+  if (state.exporting) return;
   state.exporting = true;
   renderBatchGrid();
   try {
     const destination = await pickOutputDirectory();
+    const entries = await getBatchEntries();
     const name = `pixlim-${new Date().toISOString().replace(/[:.]/g, '-')}-${crypto.randomUUID().slice(0, 8)}`;
     const folder = await destination.getDirectoryHandle(name, { create: true });
     const written = await writeFilesToDirectory(folder, entries);
@@ -1075,16 +1133,15 @@ batchField('export-folder').addEventListener('click', async () => {
 });
 
 for (const [format, exportSummary] of [['csv', exportBatchSummaryCsv], ['json', exportBatchSummaryJson]]) {
-  batchField(`summary-${format}`).addEventListener('click', () => {
-    const rows = batchSummaryRows(state.items, getBatchEntries());
+  batchField(`summary-${format}`).addEventListener('click', async () => {
+    const rows = batchSummaryRows(state.items, await getBatchEntries());
     downloadBlob(new Blob([exportSummary(rows)], { type: format === 'json' ? 'application/json' : 'text/csv' }),
       `pixlim-lote.${format}`);
   });
 }
 
 els.downloadZipBtn.addEventListener('click', async () => {
-  const entries = getBatchEntries();
-  if (!entries.length || state.exporting) return;
+  if (state.exporting) return;
   const archive = els.archiveFormat.value;
   const totalBudget = readBudget('total-budget');
   const partBudget = readBudget('part-budget');
@@ -1095,6 +1152,8 @@ els.downloadZipBtn.addEventListener('click', async () => {
   clearArchiveParts();
   els.downloadZipBtn.textContent = 'Gerando arquivo…';
   try {
+    const entries = await getBatchEntries();
+    if (!entries.length) return;
     if (archive === 'zip' && totalBudget && zipArchiveSize(entries) > totalBudget) {
       throw new Error('O ZIP excede o orçamento total. Reprocesse todo o lote com um alvo menor por imagem ou aumente o orçamento.');
     }

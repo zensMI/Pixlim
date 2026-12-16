@@ -113,3 +113,11 @@ O filtro **Localização** lê os originais do lote em sequência. A inspeção 
 Para PNG, **Baixar PNG sem campos de prompt** remove os blocos textuais com chaves reconhecidas de geração e preserva os demais dados do original. Essa cópia pode conter GPS e outras informações pessoais.
 
 Execute `python tests/browser_metadata.py` com Playwright e Chromium para testar localmente os alertas, o filtro, os relatórios, os hashes e a limpeza seletiva de PNG.
+
+### Editar tags de JPEG e WebP
+
+Em **Metadados de saída**, escolha se deseja manter autor e copyright ou fabricante, modelo e datas EXIF. Preencha os campos para substituir valores e clique em **Comprimir**. A configuração vale para todas as saídas JPEG e WebP estáticas do lote. A inclusão de tags aumenta o tamanho final. O Pixlim sinaliza quando o resultado excede o alvo.
+
+Para ajustar o horário da câmera, ative a preservação das datas e informe o deslocamento em horas. No padrão de nome do lote, use `{data}-{camera}-{seq}` para incluir a data de captura corrigida e o modelo ou fabricante. Na ausência desses campos, aparecem `sem-data` e `sem-camera`. Esses nomes podem revelar informações mesmo quando a saída não contém EXIF.
+
+**Baixar JPEG original com estas tags** grava uma cópia do JPEG selecionado sem recomprimir a imagem. Mantém a orientação e o perfil ICC, substitui o EXIF pelo conjunto mínimo escolhido e descarta os segmentos XMP, IPTC e comentários do cabeçalho. Essa opção não aplica cortes ou outros ajustes visuais e não garante a remoção de dados em segmentos proprietários.

@@ -1,3 +1,4 @@
+import { selectTags, shiftExifDate, tagOutput } from '../src/analysis/tag-editor.js';
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -364,6 +365,9 @@ describe('analysis: Metadata EXIF/IPTC/XMP/AI-prompts, Privacy Scrubber & SHA-25
     // 1. Scrub GPS-only: keeps Canon EOS R5, removes GPS
     const gpsScrubbed = scrubMetadata(jpeg, { mode: 'gps-only' });
     assert.equal(gpsScrubbed.after.gps, null);
+    const rawLocation = Buffer.from([23, 0, 0, 0, 1, 0, 0, 0, 33, 0, 0, 0, 1, 0, 0, 0]);
+    assert.equal(Buffer.from(jpeg).includes(rawLocation), true);
+    assert.equal(Buffer.from(gpsScrubbed.buffer).includes(rawLocation), false);
     assert.equal(gpsScrubbed.after.exif.Model, 'EOS R5');
 
     // 2. Scrub keep-copyright: preserves Artist/Copyright, removes GPS/XMP/IPTC
@@ -623,4 +627,18 @@ it('reports provenance separately from generation prompts and reads ICC header s
   assert.equal(meta.privacyRisk.hasAiPrompt, false);
   assert.equal(meta.icc.colorSpace, 'RGB');
   assert.equal(meta.icc.connectionSpace, 'XYZ');
+});
+
+it('writes minimal capture tags without copying GPS, serial or stale orientation', async () => {
+  const source = {
+    DateTimeOriginal: '2024:03:01 00:00:00', Artist: 'Ana', Copyright: '2024',
+    Model: 'R5', BodySerialNumber: 'sensitive', Orientation: 6
+  };
+  const tags = selectTags(source, { camera: true, credit: true, hours: -1.5, fields: { Artist: 'Bia' } });
+  const output = { blob: new Blob([Uint8Array.of(255, 216, 255, 217)], { type: 'image/jpeg' }) };
+  await tagOutput(output, tags);
+  assert.deepEqual(readMetadata(await output.blob.arrayBuffer()).exif, {
+    DateTimeOriginal: '2024:02:29 22:30:00', Artist: 'Bia', Copyright: '2024', Model: 'R5'
+  });
+  assert.equal(shiftExifDate('2025:02:29 00:00:00', 2), undefined);
 });
