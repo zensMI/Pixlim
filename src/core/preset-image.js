@@ -1,7 +1,7 @@
 import { sharpenCanvas } from '../pipeline/restoration.js';
 import { drawStamps } from '../pipeline/stamps.js';
 import { canvasToBlob, createCanvas, renderImage } from './compressor.js';
-import { createZipBlob } from './zip.js';
+import { crc32, createZipBlob } from './zip.js';
 import { DEFAULT_MAX_DIMENSION } from './resizer.js';
 
 export function fitPresetImage(bitmap, { width, height, fit, background }) {
@@ -67,7 +67,29 @@ export async function exportPresetPack(bitmap, preset, stamps, sharpen) {
 }
 
 export async function setPrintDensity(blob, dpi) {
-  if (blob.type !== 'image/jpeg' || !dpi) return blob;
+  if (!dpi) return blob;
+  if (blob.type === 'image/png') {
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    if (bytes.length < 33 || bytes[0] !== 137) return blob;
+    const chunk = new Uint8Array(21);
+    const view = new DataView(chunk.buffer);
+    view.setUint32(0, 9);
+    chunk.set([112, 72, 89, 115], 4);
+    view.setUint32(8, Math.round(dpi / .0254));
+    view.setUint32(12, Math.round(dpi / .0254));
+    chunk[16] = 1;
+    view.setUint32(17, crc32(chunk.subarray(4, 17)));
+    const header = new DataView(bytes.buffer);
+    for (let start = 33; start + 12 <= bytes.length;) {
+      const length = header.getUint32(start);
+      const type = header.getUint32(start + 4);
+      if (type === 0x70485973) return new Blob([bytes.subarray(0,start),chunk,bytes.subarray(start + 12 + length)], { type: blob.type });
+      if (type === 0x49444154) break;
+      start += 12 + length;
+    }
+    return new Blob([bytes.subarray(0,33),chunk,bytes.subarray(33)], { type: blob.type });
+  }
+  if (blob.type !== 'image/jpeg') return blob;
   const bytes = new Uint8Array(await blob.arrayBuffer());
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return blob;
 

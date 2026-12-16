@@ -199,3 +199,13 @@ O histórico de recorte pertence a cada imagem da sessão. **Copiar proporções
 Para documentos, prefira uma folha clara sobre fundo escuro. Confira os quatro cantos detectados e arraste as alças se necessário. A guia de foto 3×4 ajuda no enquadramento. A conversão de panoramas usa o original equiretangular completo, idealmente 2:1, e gera as faces px, nx, py, ny, pz e nz em um ZIP de PNGs.
 
 Execute `python tests/browser_framing.py` para verificar seleção por arraste, histórico, recortes relativos, máscaras, documentos, cubemap e coordenadas exatas offline.
+
+### Dimensões, impressão e conjuntos de imagens
+
+Na aba **Dimensões**, escolha largura e altura, lado maior ou menor, megapixels, escala de 1 a 400%, potência de dois ou o tamanho original com moldura. Os limites máximos tradicionais continuam disponíveis. Para preservar a proporção com dimensões exatas, use **Completar com fundo**. **Conter** ajusta a imagem aos limites e pode resultar em uma dimensão menor. A trava de proporção usa o último eixo alterado para cada imagem.
+
+A estimativa usa as dimensões do original. O cálculo da exportação considera recortes e alterações anteriores. O limite condicional afeta o redimensionamento e mantém as margens e os efeitos escolhidos. A saída avançada aceita até 64 MP e 16384 px por lado, incluindo moldura e sombra, conforme a memória disponível. PNG e JPEG recebem a densidade de impressão escolhida. O arquivo de projeto guarda os parâmetros de dimensão. Ao reabrir o projeto, selecione novamente a textura local, se usada.
+
+Em **Conjuntos de tamanhos, fatias e costura**, comprima primeiro e depois gere os PNGs da última saída. Os conjuntos responsivos e de aplicativos podem ampliar arquivos menores. A costura combina as saídas do lote na ordem atual e admite até 64 MP de entrada somada. Use uma saída estática decodificável para essas operações.
+
+Execute `python tests/browser_layout.py` para verificar dimensões, densidade PNG e JPEG, Pixel Art, fundos, costura, ZIPs e reimportação das configurações no Chromium offline.

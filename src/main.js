@@ -1,3 +1,4 @@
+import { bindLayout } from './ui/layout.js';
 import { bindFraming } from './ui/framing.js';
 import { bindEffects } from './ui/effects.js';
 import { bindRestoration } from './ui/restoration.js';
@@ -19,7 +20,7 @@ import { canvasToBlob, renderImage } from './core/compressor.js';
 import { decodeImage, validateImageFile, VIDEO_INPUT_TYPES } from './core/decoder.js';
 import { readProjectConfig, readQueryConfig, toRequestedFormat } from './core/project-settings.js';
 import { serializePixlimConfig } from './devtools/svg-base64-config.js';
-import { calcPercentSize, DEFAULT_MAX_DIMENSION } from './core/resizer.js';
+import { DEFAULT_MAX_DIMENSION } from './core/resizer.js';
 import { ANIMATION_OUTPUTS } from './codecs/formats.js';
 import { ADDITIONAL_OUTPUTS } from './core/process-image.js';
 import { formatLabel } from './core/converter.js';
@@ -202,6 +203,7 @@ function readOptions(item) {
       mode: 'dimension',
       options: {
         maxW,
+        layout: layoutEditor.read(),
         maxH,
         requestedFormat,
         originalType: item.mimeType,
@@ -306,6 +308,7 @@ function renderSelectedItem() {
   tagField('lossless').disabled = journalism.checked || item.mimeType !== 'image/jpeg';
   comparisonTools.update(item);
   framing.update(item);
+  layoutEditor.update();
   restoration.update(item);
   updateColor();
   annotations.update(item);
@@ -771,6 +774,7 @@ function snapshotProject() {
     format: els.outputFormat.value.replace(/^image\//, ''),
     quality: state.mode === 'dimension' ? (state.configuredQuality ?? 0.82) : Number(els.qualitySlider.value) / 100,
     ...dimensions,
+    layout: state.mode === 'dimension' ? layoutEditor.read() : null,
     maxBytes: state.mode === 'target' ? toBytes(els.targetSize.value, els.targetUnit.value) || 300 * 1024 : null,
     ...(state.mode === 'preset' ? selectedPlatformPreset.selection() : {}),
     overridePresetFormat: state.presetOutputOverride,
@@ -794,6 +798,7 @@ function applyProject(config) {
   els.qualitySlider.value = String(Math.round(config.quality * 100));
   state.configuredQuality = config.quality;
   els.qualityValue.textContent = els.qualitySlider.value;
+  layoutEditor.load(config.layout);
   els.maxWidth.value = config.maxWidth ?? '';
   els.maxHeight.value = config.maxHeight ?? '';
   els.targetSize.value = (config.maxBytes ?? 300 * 1024) / 1024;
@@ -835,7 +840,8 @@ projectInput.addEventListener('change', async () => {
   try {
     if (file.size > 64 * 1024) throw new Error('O arquivo de configuração deve ter até 64 KB.');
     applyProject(readProjectConfig(await file.text()));
-    showToast('Configuração carregada.', 'success');
+    if (layoutEditor.read()?.background === 'texture') showToast('Selecione a textura local novamente.', 'warning');
+    else showToast('Configuração carregada.', 'success');
   } catch (error) {
     showToast(error.message, 'error');
   }
@@ -942,12 +948,11 @@ els.dimPresetBtns.forEach((btn) => {
 
 els.dimPercentBtns.forEach((btn) => {
   btn.addEventListener('click', () => {
-    const item = getSelectedItem();
-    if (!item) return;
-    const pct = Number(btn.dataset.dimPercent);
-    const { w, h } = calcPercentSize(item.width, item.height, pct);
-    els.maxWidth.value = String(w);
-    els.maxHeight.value = String(h);
+    const kind = document.getElementById('size-kind');
+    kind.value = 'percent';
+    kind.dispatchEvent(new Event('input', { bubbles: true }));
+    document.getElementById('size-value').value = btn.dataset.dimPercent;
+    layoutEditor.update();
     scheduleAutoRecompress();
   });
 });
@@ -971,6 +976,7 @@ for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPri
   input.addEventListener('change', scheduleAutoRecompress);
 }
 const { read: readEffects, updateColor } = bindEffects(scheduleAutoRecompress, getSelectedItem);
+const layoutEditor = bindLayout(getSelectedItem, () => state.items, scheduleAutoRecompress);
 const framing = bindFraming(() => state.items, scheduleAutoRecompress);
 const restoration = bindRestoration(scheduleAutoRecompress);
 const cutoutEditor = bindCutoutEditor({

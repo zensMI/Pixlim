@@ -222,12 +222,31 @@
               <div class="stat-sub" id="stat-quality-info">—</div>
             </div>
           </div>
+          <details class="batch-options" id="assets-panel">
+            <summary>Conjuntos de tamanhos, fatias e costura</summary>
+            <p class="stat-sub">Usa a última saída processada. A costura reúne as imagens do lote na ordem atual.</p>
+            <div class="field-row batch-tools">
+              <label>Exportação<select id="assets-kind" class="select">
+                <option value="responsive">Larguras responsivas</option><option value="mobile">Aplicativos @1x, @2x e @3x</option>
+                <option value="slices">Fatias horizontais</option><option value="grid">Grade de recortes</option>
+                <option value="horizontal">Costura horizontal</option><option value="vertical">Costura vertical</option>
+              </select></label>
+              <label>Larguras (px)<input id="assets-widths" class="input" value="320,640,1024,1920"></label>
+              <label>Largura @1x (px)<input id="assets-base" class="input" type="number" value="128" min="1" max="4096"></label>
+              <label>Altura da fatia (px)<input id="assets-slice" class="input" type="number" value="1080" min="1"></label>
+              <label>Colunas<input id="assets-cols" class="input" type="number" value="3" min="1" max="50"></label>
+              <label>Linhas<input id="assets-rows" class="input" type="number" value="3" min="1" max="50"></label>
+              <label>Intervalo (px)<input id="assets-gap" class="input" type="number" value="0" min="0" max="4096"></label>
+              <button type="button" id="assets-export" class="chip-btn">Exportar PNG</button>
+            </div>
+            <p id="assets-status" role="status" class="stat-sub"></p>
+          </details>
           <details class="batch-options" id="frame-panel">
             <summary>Recorte e geometria</summary>
             <small>Arraste sobre o original para recortar ou mova as alças. A prévia ao lado mostra o resultado antes dos outros efeitos. Em lote, comprima novamente para atualizar os arquivos.</small>
             <div class="field-row batch-tools">
               <label>Ferramenta<select class="select" id="frame-mode"><option value="crop">Recortar</option><option value="perspective">Perspectiva de quatro pontos</option></select></label>
-              <label>Proporção<select class="select" id="frame-ratio"><option value="">Livre</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:5">4:5</option><option value="3:4">3:4</option><option value="210:297">A4</option></select></label>
+              <label>Proporção<select class="select" id="frame-ratio"><option value="">Livre</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:5">4:5</option><option value="3:4">3:4</option><option value="3:2">3:2</option><option value="21:9">21:9</option><option value="210:297">A4</option></select></label>
               <label>Guia<select class="select" id="frame-guide"><option value="thirds">Terços</option><option value="gold">Proporção áurea</option><option value="grid">Grade 4×4</option><option value="center">Centro</option><option value="portrait">Cabeça e ombros</option><option value="">Sem guia</option></select></label>
               <label>Máscara<select class="select" id="frame-shape"><option value="rect">Retângulo</option><option value="oval">Círculo ou oval</option><option value="star">Estrela</option><option value="hexagon">Hexágono</option><option value="squircle">Quadrado arredondado</option></select></label>
               <label><input type="checkbox" id="frame-snap" checked> Atrair às bordas</label>
@@ -522,21 +541,93 @@
 
           <!-- Dimension controls -->
           <div id="panel-dimension" class="field" role="tabpanel" aria-labelledby="tab-dimension" hidden>
-            <div class="field-row">
-              <div class="field" style="flex: 1">
-                <label for="max-width">Largura máx (px)</label>
-                <input id="max-width" class="input" type="number" min="64" max="8192" value="1920" />
+            <label for="size-kind">Dimensionar por</label>
+            <select id="size-kind" class="select">
+              <option value="">Limites máximos</option>
+              <option value="box">Largura e altura</option>
+              <option value="longEdge">Maior lado</option>
+              <option value="shortEdge">Menor lado</option>
+              <option value="megapixels">Megapixels</option>
+              <option value="percent">Porcentagem</option>
+              <option value="power">Potência de 2 mais próxima</option>
+              <option value="original">Original com moldura</option>
+            </select>
+            <div id="size-basic">
+              <div class="field-row">
+                <div class="field" style="flex: 1">
+                  <label for="max-width">Largura máx (px)</label>
+                  <input id="max-width" class="input" type="number" min="64" max="8192" value="1920" />
+                </div>
+                <div class="field" style="flex: 1">
+                  <label for="max-height">Altura máx (px)</label>
+                  <input id="max-height" class="input" type="number" min="64" max="8192" value="1920" />
+                </div>
               </div>
-              <div class="field" style="flex: 1">
-                <label for="max-height">Altura máx (px)</label>
-                <input id="max-height" class="input" type="number" min="64" max="8192" value="1920" />
+              <div class="presets">
+                <button type="button" class="chip-btn" data-dim-preset="1920">1920px (Web)</button>
+                <button type="button" class="chip-btn" data-dim-preset="1280">1280px (HD)</button>
+                <button type="button" class="chip-btn" data-dim-percent="50">50%</button>
+                <button type="button" class="chip-btn" data-dim-percent="25">25%</button>
               </div>
             </div>
-            <div class="presets">
-              <button type="button" class="chip-btn" data-dim-preset="1920">1920px (Web)</button>
-              <button type="button" class="chip-btn" data-dim-preset="1280">1280px (HD)</button>
-              <button type="button" class="chip-btn" data-dim-percent="50">50%</button>
-              <button type="button" class="chip-btn" data-dim-percent="25">25%</button>
+            <div id="size-advanced" hidden>
+              <div id="size-box">
+                <div class="field-row">
+                  <label>Largura<input class="input" id="size-width" type="number" min=".01" step="any" value="1200"></label>
+                  <label>Altura<input class="input" id="size-height" type="number" min=".01" step="any" value="800"></label>
+                </div>
+                <label>Unidade<select id="size-unit" class="select">
+                  <option value="px">Pixels</option><option value="percent">%</option>
+                  <option value="cm">Centímetros</option><option value="mm">Milímetros</option><option value="in">Polegadas</option>
+                </select></label>
+                <label class="checkbox-row"><input type="checkbox" id="size-lock"> Travar proporção da origem</label>
+                <label>Encaixe<select class="select" id="size-mode">
+                  <option value="contain">Conter dentro dos limites</option>
+                  <option value="cover">Cobrir e cortar</option>
+                  <option value="stretch">Esticar</option>
+                  <option value="pad">Completar com fundo</option>
+                </select></label>
+              </div>
+              <label id="size-value-field"><span id="size-label"></span><input type="number" class="input" id="size-value" value="1024"></label>
+              <label>Interpolação<select class="select" id="size-interpolation">
+                <option value="bilinear">Bilinear</option><option value="bicubic">Bicúbica</option>
+                <option value="lanczos3">Lanczos3</option><option value="nearest">Vizinho mais próximo · Pixel Art</option>
+              </select></label>
+              <label>Impressão (DPI)<select class="select" id="size-dpi">
+                <option>150</option><option selected>300</option><option>600</option>
+              </select></label>
+              <label>Redimensionar só acima de (px)<input class="input" id="size-onlyIfLargerThan" type="number" min="0" value="0"></label>
+              <details>
+                <summary>Margens, fundo e moldura</summary>
+                <label>Margem<input class="input" type="number" id="size-padding" value="0" min="0" max="8192"></label>
+                <label class="checkbox-row"><input id="size-percentPadding" type="checkbox"> Margem em % do menor lado</label>
+                <label>Raio dos cantos (px)<input type="number" class="input" id="size-radius" min="0" value="0"></label>
+                <label>Fundo<select id="size-background" class="select">
+                  <option value="">Transparente</option><option value="solid">Cor sólida</option>
+                  <option value="blur">Original desfocado</option><option value="linear">Gradiente linear</option>
+                  <option value="radial">Gradiente radial</option><option value="checker">Xadrez</option>
+                  <option value="grid">Grade</option><option value="texture">Textura local</option>
+                </select></label>
+                <div class="field-row">
+                  <label>Cor<input id="size-color" type="color" value="#ffffff"></label>
+                  <label>Segunda cor<input id="size-endColor" type="color" value="#64748b"></label>
+                </div>
+                <input id="size-texture" type="file" aria-label="Textura local" accept="image/png,image/jpeg,image/webp" hidden>
+                <label>Moldura<select id="size-frame" class="select">
+                  <option value="">Nenhuma</option><option value="photo">Polaroid</option><option value="gallery">Galeria</option>
+                </select></label>
+                <label>Espessura (px)<input class="input" type="number" id="size-border" min="1" value="20"></label>
+                <label>Cor da moldura<input id="size-frameColor" type="color" value="#ffffff"></label>
+                <label>Legenda<input class="input" id="size-caption" maxlength="160"></label>
+                <label class="checkbox-row"><input type="checkbox" id="size-shadow"> Sombra projetada</label>
+                <div class="field-row">
+                  <label>X<input class="input" type="number" value="4" id="size-offsetX"></label>
+                  <label>Y<input class="input" type="number" value="6" id="size-offsetY"></label>
+                  <label>Desfoque<input type="number" class="input" id="size-blur" min="0" value="8"></label>
+                </div>
+                <label>Cor da sombra<input type="color" id="size-shadowColor" value="#000000"></label>
+              </details>
+              <p id="size-status" class="stat-sub" role="status"></p>
             </div>
           </div>
 

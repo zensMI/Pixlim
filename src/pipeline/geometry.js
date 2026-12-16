@@ -99,30 +99,23 @@ function getSampler(interpolation) {
   }
 }
 
-/**
- * Resize an image with contain, cover, stretch, or pad modes and selectable interpolation.
- * @param {{ width: number, height: number, data: Uint8ClampedArray }} img
- * @param {object} [opts]
- * @returns {{ width: number, height: number, data: Uint8ClampedArray }}
- */
-export function resize(img, opts = {}) {
+/** Resolve output dimensions before allocating the destination buffer. */
+export function resizePlan(img, opts = {}) {
   const {
     width: reqW,
     height: reqH,
     mode = 'contain',
-    interpolation = 'bilinear',
     longEdge,
     shortEdge,
     megapixels,
     percent,
     powerOf2 = false,
     noUpscale = false,
-    onlyIfLargerThan,
-    padColor = [0, 0, 0, 0]
+    onlyIfLargerThan
   } = opts;
 
   if (onlyIfLargerThan && img.width <= onlyIfLargerThan && img.height <= onlyIfLargerThan) {
-    return createImageData(img.width, img.height, new Uint8ClampedArray(img.data));
+    return { width: img.width, height: img.height, skip: true };
   }
 
   let targetW = reqW;
@@ -167,7 +160,6 @@ export function resize(img, opts = {}) {
     targetH = Math.min(img.height, Math.max(1, Math.round(img.height * scale)));
   }
 
-  const sampler = getSampler(interpolation);
 
   if (mode === 'contain' && reqW && reqH) {
     const scale = Math.min(targetW / img.width, targetH / img.height);
@@ -175,6 +167,14 @@ export function resize(img, opts = {}) {
     targetH = Math.max(1, Math.round(img.height * scale));
   }
 
+  return { width: Math.round(targetW), height: Math.round(targetH) };
+}
+
+export function resize(img, opts = {}) {
+  const { width: targetW, height: targetH, skip } = resizePlan(img, opts);
+  if (skip) return createImageData(img.width, img.height, new Uint8ClampedArray(img.data));
+  const { mode = 'contain', interpolation = 'bilinear', padColor = [0, 0, 0, 0] } = opts;
+  const sampler = getSampler(interpolation);
   const out = createImageData(targetW, targetH);
   const bg = parseColor(padColor);
 
@@ -967,22 +967,24 @@ export function dropShadow(img, opts = {}) {
   if (r > 0) {
     const tmp = new Float32Array(outW * outH);
     const win = r * 2 + 1;
+    // The transparent padding extends at least r pixels beyond the shadow.
     for (let y = 0; y < outH; y++) {
+      const row = y * outW;
+      let sum = 0;
+      for (let x = 0; x <= r; x++) sum += alphaMap[row + x];
       for (let x = 0; x < outW; x++) {
-        let sum = 0;
-        for (let k = -r; k <= r; k++) {
-          sum += alphaMap[y * outW + clamp(x + k, 0, outW - 1)];
-        }
-        tmp[y * outW + x] = sum / win;
+        tmp[row + x] = sum / win;
+        if (x >= r) sum -= alphaMap[row + x - r];
+        if (x + r + 1 < outW) sum += alphaMap[row + x + r + 1];
       }
     }
-    for (let y = 0; y < outH; y++) {
-      for (let x = 0; x < outW; x++) {
-        let sum = 0;
-        for (let k = -r; k <= r; k++) {
-          sum += tmp[clamp(y + k, 0, outH - 1) * outW + x];
-        }
+    for (let x = 0; x < outW; x++) {
+      let sum = 0;
+      for (let y = 0; y <= r; y++) sum += tmp[y * outW + x];
+      for (let y = 0; y < outH; y++) {
         alphaMap[y * outW + x] = sum / win;
+        if (y >= r) sum -= tmp[(y - r) * outW + x];
+        if (y + r + 1 < outH) sum += tmp[(y + r + 1) * outW + x];
       }
     }
   }

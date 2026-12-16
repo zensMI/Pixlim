@@ -28,6 +28,7 @@ export function projectJob(config, originalType) {
   if (config.imageEffect) steps.push({ op: config.imageEffect });
   if (config.watermark.trim()) steps.push({ op: 'watermarkText', text: config.watermark.trim() });
   const options = {
+    ...(config.layout ? { layout: config.layout } : {}),
     requestedFormat, originalType, quality: config.quality, maxQuality: config.quality,
     maxW: config.maxWidth ?? undefined,
     maxH: config.maxHeight ?? undefined,

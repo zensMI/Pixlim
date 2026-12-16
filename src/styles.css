@@ -1068,3 +1068,9 @@ body {
 #frame-panel .batch-tools { flex-wrap: wrap; }
 #frame-panel .batch-tools label { flex: 1 1 8rem; }
 @media (max-width: 600px) { .frame-stage { grid-template-columns: 1fr; } }
+#size-advanced label:not(.checkbox-row) { display: grid; gap: .25rem; margin-block: .6rem; min-width: 0; }
+#size-advanced .field-row label { flex: 1; }
+#size-advanced details { margin-block: .75rem; }
+#size-advanced summary { cursor: pointer; }
+#size-texture { max-width: 100%; }
+#assets-panel .batch-tools { flex-wrap: wrap; }

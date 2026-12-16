@@ -824,3 +824,37 @@ describe('original-coordinate framing', () => {
     assert.equal(center('ny')[1], 100);
   });
 });
+
+import { layoutPlan, toPixels } from '../src/pipeline/layout.js';
+
+describe('dimension editor and print units', () => {
+  const img = { width: 4000, height: 2000 };
+  const plan = spec => layoutPlan(img, { padding: 0, unit: 'px', dpi: 300, ...spec });
+  it('converts physical measurements and relative dimensions to pixels', () => {
+    for (const [value,unit] of [[25.4,'mm'],[2.54,'cm'],[1,'in']]) {
+      assert.equal(toPixels(value,unit,600,100),600);
+    }
+    assert.equal(toPixels(25,'percent',300,800),200);
+    assert.deepEqual(plan({ kind: 'box', width: 200, height: 500, lock: true, axis: 'height' }).size,
+      { width: 1000, height: 500 });
+  });
+  it('calculates long edge, short edge, megapixels, power of two and conditional limits', () => {
+    for (const [kind,value] of [['longEdge',2000],['shortEdge',1000],['megapixels',2],['percent',50]]) {
+      assert.deepEqual(plan({ kind,value }).size,{ width: 2000, height: 1000 });
+    }
+    assert.deepEqual(plan({ kind: 'power' }).size,{ width: 4096, height: 2048 });
+    assert.equal(plan({ kind: 'percent', value: 40, onlyIfLargerThan: 4000 }).size.skip,true);
+    assert.throws(() => plan({ kind: 'shortEdge', value: 16000 }), /64 MP/);
+  });
+  it('includes percentage margins, asymmetric photo frame and shadow in the final bounds', () => {
+    const result = plan({ kind: 'percent', value: 10, padding: 5, percentPadding: true,
+      frame: 'photo', border: 10, shadow: true, offsetX: -4, offsetY: 2, blur: 3 });
+    assert.deepEqual([result.width,result.height],[460,280]);
+  });
+  it('does not bleed the second pixel into the left edge during bilinear enlargement', () => {
+    const src = makeSolidImage(2,1,[0,0,0,255]);
+    src.data.set([255,255,255,255],4);
+    const enlarged = resize(src,{ percent: 400, interpolation: 'bilinear' });
+    assert.deepEqual(getPixel(enlarged,0,0),[0,0,0,255]);
+  });
+});

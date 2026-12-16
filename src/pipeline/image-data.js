@@ -220,7 +220,9 @@ export function sampleNearest(img, x, y) {
  */
 export function sampleBilinear(img, x, y) {
   const { width, height, data } = img;
-  const x0 = clamp(Math.floor(x), 0, width - 1);
+  x = clamp(x, 0, width - 1);
+  y = clamp(y, 0, height - 1);
+  const x0 = Math.floor(x);
   const y0 = clamp(Math.floor(y), 0, height - 1);
   const x1 = clamp(x0 + 1, 0, width - 1);
   const y1 = clamp(y0 + 1, 0, height - 1);

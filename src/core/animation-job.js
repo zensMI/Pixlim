@@ -21,7 +21,7 @@ export async function processAnimation(bitmap, mode, options, edit) {
     if (frameCount < 2) throw new Error('A imagem selecionada tem apenas um quadro.');
     const entries = [];
     for (const [index, frame] of frames.entries()) {
-      if (options.steps?.length || options.rotation || options.stamps?.length || options.cutout || options.restore || options.sharpen || options.journalism) {
+      if (options.layout || options.steps?.length || options.rotation || options.stamps?.length || options.cutout || options.restore || options.sharpen || options.journalism) {
         const canvas = createCanvas(frame.width, frame.height);
         canvas.getContext('2d').putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
         const steps = [...(options.steps ?? [])];
@@ -45,7 +45,7 @@ export async function processAnimation(bitmap, mode, options, edit) {
   for (const frame of frames) {
     const canvas = createCanvas(frame.width, frame.height);
     canvas.getContext('2d').putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
-    const output = options.restore || options.cutout || options.rotation || options.steps?.length || options.stamps?.length
+    const output = options.layout || options.restore || options.cutout || options.rotation || options.steps?.length || options.stamps?.length
       ? await edit(canvas, options)
       : renderImage(canvas, options.maxW, options.maxH);
     if (options.sharpen) sharpenCanvas(output, {

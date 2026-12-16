@@ -305,6 +305,7 @@ export function loadPixlimConfig(raw) {
   return {
     ...DEFAULT_PIXLIM_CONFIG,
     mode, format,
+    ...(mode === 'dimension' && parsed.layout ? { layout: validateLayout(parsed.layout) } : {}),
     quality,
     maxWidth,
     maxHeight,
@@ -365,4 +366,37 @@ export function parseHeadlessQueryParams(searchOrUrl) {
   if (params.has('maxHeight')) partial.maxHeight = Number(params.get('maxHeight'));
   if (params.has('maxBytes')) partial.maxBytes = Number(params.get('maxBytes'));
   return partial;
+}
+
+function validateLayout(input) {
+  const layout = {};
+  const choices = {
+    kind: ['box','longEdge','shortEdge','percent','megapixels','power','original'],
+    mode: ['contain','cover','stretch','pad'],
+    unit: ['px','cm','mm','in','percent'],
+    axis: ['width','height'],
+    interpolation: ['bilinear','bicubic','nearest','lanczos3'],
+    dpi: [150,300,600],
+    frame: ['', 'photo', 'gallery'],
+    background: ['', 'blur','solid','linear','radial','checker','grid','texture']
+  };
+  for (const [field, values] of Object.entries(choices)) {
+    if (!values.includes(input[field])) throw new Error('Opção de dimensões inválida em ' + field);
+    layout[field] = input[field];
+  }
+  for (const field of ['width','height','value','onlyIfLargerThan','padding','border','blur','radius','offsetX','offsetY']) {
+    const min = field.startsWith('offset') ? -8192 : 0;
+    const n = validateNumber(input[field],field,min,1e7);
+    layout[field] = ['width','height','value'].includes(field) ? n : Math.round(n);
+  }
+  if (layout.kind === 'percent') validateNumber(layout.value,'percent',1,400);
+  if (layout.kind === 'megapixels') validateNumber(layout.value,'megapixels',.001,64);
+  if (['longEdge','shortEdge'].includes(layout.kind)) validateNumber(layout.value,'edge',1,16384);
+  for (const field of ['lock','percentPadding','shadow']) layout[field] = input[field] === true;
+  for (const field of ['color','endColor','frameColor','shadowColor']) {
+    if (!/^#[0-9a-f]{6}$/i.test(input[field])) throw new Error('Cor inválida em ' + field);
+    layout[field] = input[field];
+  }
+  layout.caption = String(input.caption || '').slice(0,160);
+  return layout;
 }

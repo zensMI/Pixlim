@@ -1,3 +1,4 @@
+import { applyLayout } from '../pipeline/layout.js';
 import { restoreCanvas, sharpenCanvas } from '../pipeline/restoration.js';
 import { drawStamps } from '../pipeline/stamps.js';
 import { createCanvas, canvasToBlob, compressImage, compressToTarget, renderImage } from './compressor.js';
@@ -10,6 +11,18 @@ export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
 );
 
 export async function processImage(bitmap, mode, options) {
+  if (options.layout) {
+    const { dpi } = options.layout;
+    const output = await encodeImage(bitmap, mode, { ...options, maxW: 16384, maxH: 16384 });
+    if (!dpi || !['image/png', 'image/jpeg'].includes(output.blob.type)) return output;
+    const { setPrintDensity } = await import('./preset-image.js');
+    const blob = await setPrintDensity(output.blob, dpi);
+    return { ...output, blob, size: blob.size, dpi, targetMissed: output.targetMissed || (mode === 'target' && blob.size > options.targetBytes) };
+  }
+  return encodeImage(bitmap, mode, options);
+}
+
+async function encodeImage(bitmap, mode, options) {
   if (options.sharpen && !options.sharpen.sourceWidth && bitmap) {
     options = { ...options, sharpen: { ...options.sharpen, sourceWidth: bitmap.width, sourceHeight: bitmap.height } };
   }
@@ -19,7 +32,7 @@ export async function processImage(bitmap, mode, options) {
     const { processAnimation } = await import('./animation-job.js');
     return processAnimation(bitmap, mode, options, editSource);
   }
-  const source = options.restore || options.cutout || options.rotation || options.steps?.length || options.stamps?.length ? await editSource(bitmap, options) : bitmap;
+  const source = options.layout || options.restore || options.cutout || options.rotation || options.steps?.length || options.stamps?.length ? await editSource(bitmap, options) : bitmap;
   const originalCodec = options.requestedFormat === 'original'
     ? LOCAL_RASTER_FORMATS.find(({ mimeType, decodeOnly }) => mimeType === options.originalType && !decodeOnly)
     : undefined;
@@ -78,7 +91,7 @@ export async function processWithThumbnail(bitmap, mode, options) {
 async function processPreset(bitmap, options) {
   const { exportPresetPack, fitPresetImage, setPrintDensity } = await import('./preset-image.js');
   const { preset, rotation, steps } = options;
-  const source = options.restore || options.cutout || rotation || steps?.length ? await editSource(bitmap, { ...options, stamps: [] }) : bitmap;
+  const source = options.layout || options.restore || options.cutout || rotation || steps?.length ? await editSource(bitmap, { ...options, stamps: [] }) : bitmap;
   if (preset.pack) return exportPresetPack(source, preset, options.stamps, options.sharpen);
   const fitted = await drawStamps(fitPresetImage(source, preset), options.stamps);
   const result = await processImage(fitted, preset.maxBytes ? 'target' : 'quality', {
@@ -98,7 +111,7 @@ async function processPreset(bitmap, options) {
   return { ...result, blob, size: blob.size, dpi: preset.dpi };
 }
 
-async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps, cutout, restore }) {
+async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps, cutout, restore, layout }) {
   const { runPipeline } = await import('../pipeline/pipeline.js');
   const swapsAxes = rotation % 180 !== 0;
   // Source-coordinate framing precedes all output limits and rotations.
@@ -121,11 +134,16 @@ async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps
         frame.turn || frame.angle || frame.skewX || frame.skewY || frame.k1) {
       operations.push({ ...frame, box: maskOnly ? { x: 0, y: 0, width: 1, height: 1 } : box });
     }
-  } else source = renderImage(bitmap, swapsAxes ? maxH : maxW, swapsAxes ? maxW : maxH);
+  } else if (layout) source = renderImage(bitmap, bitmap.width, bitmap.height);
+  else source = renderImage(bitmap, swapsAxes ? maxH : maxW, swapsAxes ? maxW : maxH);
   async function finish() {
-    if (!cutout) return drawStamps(await restoreCanvas(source, restore), stamps);
-    const { applyCutout } = await import('../pipeline/cutout.js');
-    return drawStamps(await restoreCanvas(await applyCutout(source, cutout), restore), stamps);
+    if (cutout) {
+      const { applyCutout } = await import('../pipeline/cutout.js');
+      source = await applyCutout(source, cutout);
+    }
+    await restoreCanvas(source, restore);
+    await applyLayout(source, layout);
+    return drawStamps(source, stamps);
   }
   if (rotation) operations.push({ op: 'rotate90', steps: rotation / 90 });
   operations.push(...steps);
@@ -142,7 +160,7 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
     throw new Error('Informe um tamanho alvo maior que zero.');
   }
   const { encodeWithCodec, decodeWithCodec } = await import('../codecs/index.js');
-  const maxDimension = codec.id === 'cur' ? 256 : DEFAULT_MAX_DIMENSION;
+  const maxDimension = codec.id === 'cur' ? 256 : options.layout ? 16384 : DEFAULT_MAX_DIMENSION;
   let quality = Math.round((options.quality ?? 0.82) * 100);
   const startingQuality = quality;
   const minQuality = 100 * (options.minQuality ?? 0.25);
