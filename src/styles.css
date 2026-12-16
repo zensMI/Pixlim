@@ -1015,3 +1015,20 @@ body {
 #comparison-stats { width: 100%; font-size: .82rem; text-align: left; }
 #batch-distribution label { display: grid; grid-template-columns: 7rem 1fr 3rem; align-items: center; gap: .5rem; }
 #batch-distribution progress { width: 100%; accent-color: var(--accent); }
+
+.stamp-layer {
+  margin: .75rem 0;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr));
+  gap: .65rem;
+}
+.stamp-layer label { min-width: 0; font-size: .85rem; }
+.stamp-layer input[type=file] { width: 100%; }
+.stamp-layer legend { color: var(--accent); padding: 0 .4rem; }
+#stamp-layers { min-width: 0; }
+
+#annotation-canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
+#signature-result { overflow-wrap: anywhere; }

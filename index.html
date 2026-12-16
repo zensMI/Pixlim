@@ -219,6 +219,22 @@
               <div class="stat-sub" id="stat-quality-info">—</div>
             </div>
           </div>
+          <details id="annotation-panel" class="batch-options">
+            <summary>Anotar a imagem selecionada</summary>
+            <div class="field-row batch-tools">
+              <select class="select" id="annotation-tool" aria-label="Ferramenta de anotação">
+                <option value="step">Passos numerados</option><option value="arrow">Seta</option>
+                <option value="box">Retângulo</option><option value="circle">Círculo pelo centro</option>
+                <option value="highlight">Marca-texto</option>
+              </select>
+              <input type="color" id="annotation-color" value="#de2424" aria-label="Cor da anotação" />
+              <button type="button" class="chip-btn" id="annotation-undo">Desfazer</button>
+              <button type="button" class="chip-btn" id="annotation-clear">Limpar anotações</button>
+            </div>
+            <small>Clique para numerar ou arraste para desenhar. No lote, clique em Comprimir Lote para atualizar as saídas.</small>
+            <canvas id="annotation-canvas" aria-label="Desenhe na prévia da imagem"></canvas>
+            <p id="annotation-count" role="status"></p>
+          </details>
           <details class="image-analysis">
             <summary>Análise da imagem</summary>
             <div class="field-row batch-tools">
@@ -485,10 +501,88 @@
               <option value="denoise">Redução de ruído</option>
               <option value="removeWhiteBackground">Remover fundo branco</option>
             </select>
-            <label for="watermark-text">Texto da marca d’água</label>
-            <input id="watermark-text" class="input" type="text" maxlength="120" />
           </details>
 
+          <details class="field" id="stamp-editor">
+            <summary>Marcas d’água e legendas</summary>
+            <p class="stat-sub">Use {nome}, {seq} ou {data} para inserir o nome, a sequência ou a data EXIF. No lote, clique em Comprimir Lote para aplicar a todas.</p>
+            <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="stamp-sample">AMOSTRA</button>
+              <button type="button" class="chip-btn" id="stamp-secret">CONFIDENCIAL</button>
+              <button type="button" class="chip-btn" id="stamp-add">Nova camada</button>
+            </div>
+            <div id="stamp-layers">
+              <fieldset class="stamp-layer">
+                <legend>Camada 1</legend>
+                <label>Tipo
+                  <select class="select" data-stamp="kind">
+                    <option value="text">Texto</option><option value="logo">Logo</option>
+                    <option value="qr">QR Code</option><option value="top">Cabeçalho</option><option value="bottom">Rodapé</option>
+                  </select>
+                </label>
+                <label data-for="text qr top bottom">Texto, URL ou legenda
+                  <input id="watermark-text" class="input" data-stamp="text" type="text" maxlength="240" />
+                </label>
+                <label data-for="logo top bottom">Logo PNG ou SVG local
+                  <input type="file" accept="image/png,image/svg+xml" data-stamp="logo" />
+                </label>
+                <label data-for="text top bottom">Fonte
+                  <select class="select" data-stamp="font">
+                    <option>sans-serif</option><option>serif</option><option>monospace</option>
+                    <option>Arial</option><option>Georgia</option><option>Verdana</option><option>Courier New</option>
+                  </select>
+                </label>
+                <label data-for="text top bottom">Fonte local opcional
+                  <input type="file" accept=".woff2,.ttf" data-stamp="fontFile" />
+                </label>
+                <label data-for="text top bottom">Cor <input type="color" value="#ffffff" data-stamp="color" /></label>
+                <label>Tamanho (% da largura)<input class="input" type="number" min="1" max="100" step=".5" value="5" data-stamp="size" /></label>
+                <label>Opacidade (%)<input class="input" type="number" min="0" max="100" value="85" data-stamp="opacity" /></label>
+                <label data-for="text logo qr">Posição
+                  <select class="select" data-stamp="position">
+                    <option value="0">Superior esquerda</option><option value="1">Superior centro</option><option value="2">Superior direita</option>
+                    <option value="3">Centro esquerda</option><option value="4">Centro</option><option value="5">Centro direita</option>
+                    <option value="6">Inferior esquerda</option><option value="7">Inferior centro</option><option value="8" selected>Inferior direita</option>
+                  </select>
+                </label>
+                <label data-for="text logo qr">Deslocamento X (px)<input type="number" class="input" min="-9999" max="9999" value="12" data-stamp="dx" /></label>
+                <label data-for="text logo qr">Deslocamento Y (px)<input type="number" class="input" min="-9999" max="9999" value="12" data-stamp="dy" /></label>
+                <label data-for="text logo qr">Ângulo (°)<input type="number" class="input" min="-360" max="360" value="0" data-stamp="angle" /></label>
+                <label>Mesclagem
+                  <select class="select" data-stamp="blend">
+                    <option value="source-over">Normal</option><option value="overlay">Sobrepor</option>
+                    <option value="soft-light">Luz suave</option><option value="difference">Diferença</option>
+                  </select>
+                </label>
+                <label class="checkbox-row" data-for="text"><input type="checkbox" data-stamp="adaptive" /> Contraste automático</label>
+                <label class="checkbox-row" data-for="text"><input type="checkbox" data-stamp="outline" /> Contorno</label>
+                <label class="checkbox-row" data-for="text logo qr"><input type="checkbox" data-stamp="tile" /> Mosaico diagonal</label>
+                <label class="checkbox-row" data-for="text logo qr"><input type="checkbox" data-stamp="safe" /> Área segura (10% nas laterais, 15% no topo e na base)</label>
+                <button class="chip-btn" type="button" data-remove>Limpar camada</button>
+              </fieldset>
+            </div>
+            <label class="checkbox-row"><input type="checkbox" id="stamp-noise" /> Perturbação visual sutil</label>
+            <small>Aplica ruído aleatório aos pixels. Não garante proteção contra uso por IA.</small>
+            <label class="checkbox-row"><input type="checkbox" id="stamp-dual" /> Baixar versões com e sem estas camadas no ZIP</label>
+            <label>Nome do modelo<input class="input" id="stamp-name" maxlength="60" /></label>
+            <div class="field-row batch-tools">
+              <button class="chip-btn" type="button" id="stamp-save">Salvar modelo</button>
+              <select class="select" id="stamp-list" aria-label="Modelos de marca d’água"></select>
+              <button class="chip-btn" type="button" id="stamp-load">Carregar</button>
+              <button class="chip-btn" type="button" id="stamp-delete">Excluir modelo</button>
+            </div>
+            <small>Modelos guardam texto e ajustes neste navegador. Selecione novamente os arquivos de logo e fonte ao carregar.</small>
+            <p id="stamp-status" role="status"></p>
+          </details>
+
+          <details id="signature-panel" class="field">
+            <summary>Assinatura invisível LSB</summary>
+            <label>Assinatura de autoria<input class="input" id="signature-text" maxlength="512" /></label>
+            <button type="button" class="chip-btn" id="signature-write">Baixar prévia assinada em PNG</button>
+            <button type="button" class="chip-btn" id="signature-read">Ler assinatura do PNG original</button>
+            <small>A assinatura é pública e pode ser removida por alterações da imagem. Não autentica a autoria. A cópia usa a resolução da prévia otimizada.</small>
+            <p role="status" id="signature-result"></p>
+          </details>
           <div id="jpeg-bg-field" class="field" hidden>
             <label for="jpeg-bg-color">Fundo para transparência (JPEG)</label>
             <div class="field-row">

@@ -11,13 +11,16 @@ export function batchEntries(items, { rename, keepSuffix, anonymous = false }) {
         camera: item.capture?.camera, captureDate: item.captureDate,
         name: anonymous ? 'imagem' : item.file.name,
         relativePath: anonymous ? 'imagem' : item.relativePath, format,
+        variant: output.unmarked ? '-sem-marca' : item.outputs.some((o) => o.unmarked) ? '-com-marca' : '',
         width: output.width, height: output.height, item, output
       });
     }
   }
   const pattern = rename.pattern || (keepSuffix ? '{name}-otimizada' : '{name}');
   return preserveFolderStructure(files, { ...rename, pattern }).map(({ source, originalPath, outputPath }) => ({
-    item: source.item, originalPath, name: outputPath, data: source.output.blob,
+    item: source.item, originalPath,
+    name: outputPath,
+    data: source.output.blob,
     format: source.output.format
   }));
 }

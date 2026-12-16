@@ -141,3 +141,15 @@ Em **Inspecionar pixels**, use a lupa e clique em dois pontos para medir distân
 Em **Comparar arquivos, formatos e diferenças**, marque a opção de aproximação por SSIM para testar as três conversões sobre branco. O WebP a 82% define a referência. O Pixlim testa até oito níveis de qualidade por formato e só indica o menor quando todos ficam a até 0,005 da referência. SSIM próximo não garante qualidade perceptual idêntica. No lote, expanda **Distribuição da economia** para ver as faixas de redução das saídas principais.
 
 Execute `python tests/browser_visual.py` com Playwright e Chromium para validar o Worker, a análise offline, a paleta, o inspetor e os relatórios.
+
+### Marcas d’água e anotações
+
+Abra **Marcas d’água e legendas** para sobrepor textos, logos PNG/SVG locais, QR, cabeçalhos e rodapés. Cada camada tem seus próprios ajustes. O tamanho é proporcional à largura da imagem. A área segura reserva 10% de cada lateral e 15% no topo e na base. Os atalhos **AMOSTRA** e **CONFIDENCIAL** criam avisos diagonais. Para QR, use até 106 bytes de texto e confira a leitura após comprimir ou reduzir a imagem.
+
+Os campos aceitam `{nome}` sem extensão, `{seq}` com três dígitos e `{data}` com a data EXIF disponível. No modo Jornalismo o nome vira “imagem” e a data fica vazia. Textos digitados e logos podem identificar o autor. Os modelos locais guardam texto e ajustes. Os arquivos de fonte e logo precisam ser selecionados novamente ao carregar o modelo.
+
+A prévia individual é atualizada automaticamente. Para lotes, clique em **Comprimir Lote** após os ajustes. A exportação dupla inclui uma cópia adicional da saída principal sem as camadas visíveis do editor. Anotações, efeitos e marcas definidas no workflow permanecem nas duas versões. As anotações são individuais. Defina o recorte e a rotação antes de desenhar.
+
+A assinatura LSB gera um PNG separado na resolução da prévia otimizada. Reabra o PNG e use **Ler assinatura** para conferir o texto. A assinatura não é criptográfica e pode se perder com novas conversões. A perturbação sutil adiciona ruído visual e não garante proteção contra treinamento de IA.
+
+Execute `python tests/browser_stamps.py` com Playwright, Chromium, NumPy e OpenCV para conferir os downloads offline, inclusive a leitura independente do QR.

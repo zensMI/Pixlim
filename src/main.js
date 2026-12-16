@@ -1,3 +1,5 @@
+import { bindAnnotations } from './ui/annotations.js';
+import { bindStampEditor } from './ui/stamp-editor.js';
 import { createSessionUrl, releaseSessionUrl, releaseAllSessionUrls } from './utils/session-urls.js';
 import { readMetadata } from './analysis/metadata.js';
 import { editJpeg, selectTags, shiftExifDate, tagOutput } from './analysis/tag-editor.js';
@@ -160,7 +162,6 @@ function readOptions(item) {
   const steps = [];
   if (els.cropRatio.value) steps.push({ op: 'cropToAspectRatio', ratio: els.cropRatio.value });
   if (els.imageEffect.value) steps.push({ op: els.imageEffect.value });
-  if (els.watermark.value.trim()) steps.push({ op: 'watermarkText', text: els.watermark.value.trim() });
   const edits = { rotation, steps, effort: Number(els.effort.value) };
   const backgroundColor = els.jpegBgColor.value || '#ffffff';
 
@@ -275,7 +276,8 @@ function renderSelectedItem() {
         ? 'Sem perda (lossless)'
         : `Qualidade ~${Math.round((item.quality ?? 0.8) * 100)}%`;
     els.badgeAfter.textContent = `Depois (${formatBytes(item.outputBlob.size)})`;
-    els.downloadBtn.disabled = false;
+    els.downloadBtn.disabled = item.status !== 'done';
+    els.downloadBtn.textContent = item.outputs.some((entry) => entry.unmarked) ? 'Baixar as duas versões' : 'Baixar imagem';
 
     if (item.targetMissed) {
       els.honestNotice.hidden = false;
@@ -299,6 +301,7 @@ function renderSelectedItem() {
 
   tagField('lossless').disabled = journalism.checked || item.mimeType !== 'image/jpeg';
   comparisonTools.update(item);
+  annotations.update(item);
   els.compressBtn.textContent =
     state.items.length > 1 ? `Comprimir Lote (${state.items.length})` : 'Comprimir';
   updateJpegBgVisibility();
@@ -463,6 +466,7 @@ journalism.addEventListener('change', () => {
   for (const field of document.querySelectorAll('#tag-editor input, #tag-editor button')) field.disabled = active;
   tagField('hours').disabled = active || !tagField('camera').checked;
   document.getElementById('tag-editor').hidden = active;
+  document.getElementById('signature-panel').hidden = active;
   clearTimeout(state.debounceTimer);
   clearArchiveParts();
   for (const item of state.items) {
@@ -507,6 +511,8 @@ async function compressAll({ items = state.items } = {}) {
   const batch = state.items.length > 1;
   const policy = readTagPolicy();
   const privateMode = journalism.checked;
+  const perturb = document.getElementById('stamp-noise').checked;
+  const editor = readStamps();
   const extraFormats = batch
     ? ['jpeg', 'webp', 'png', 'avif'].filter((format) => batchField(`extra-${format}`).checked)
       .map((format) => `image/${format}`)
@@ -522,7 +528,7 @@ async function compressAll({ items = state.items } = {}) {
     new TextEncoder().encode(item.relativePath || item.file.name).length
   )) + (rename.pattern.length + rename.prefix.length + rename.suffix.length + rename.replace.length * 4) * 4 + 24 : 0;
   const target = totalBudget
-    ? computeBatchTotalTarget(state.items.length * (1 + extraFormats.length), totalBudget, maxNameBytes).perImageTargetBytes
+    ? computeBatchTotalTarget(state.items.length * (1 + extraFormats.length + Number(editor.dual)), totalBudget, maxNameBytes).perImageTargetBytes
     : null;
   if (totalBudget && !target) {
     showToast('O orçamento é pequeno demais para os cabeçalhos do ZIP. Aumente o limite.', 'warning');
@@ -537,9 +543,11 @@ async function compressAll({ items = state.items } = {}) {
       async encode(_state, _step, entry, signal) {
         const { item, settings } = jobs.get(entry.id);
         item.status = 'processing';
+        if (getSelectedItem() === item) els.downloadBtn.disabled = true;
         renderBatchGrid();
-        const opts = { ...settings.options, thumbnail: batch };
-        if (privateMode) {
+        const stamps = await editor.resolve(item, state.items.indexOf(item) + 1, privateMode);
+        const opts = { ...settings.options, thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
+        if (privateMode || perturb) {
           opts.journalism = true;
           opts.steps = [...(opts.steps ?? []), { op: 'privacyNoise' }];
         }
@@ -557,6 +565,13 @@ async function compressAll({ items = state.items } = {}) {
           const limit = alternate.options.preset?.maxBytes ?? alternate.options.targetBytes;
           output.targetMissed = Boolean(limit && output.blob.size > limit);
           if (!outputs.some(({ format }) => format === output.format)) outputs.push(output);
+        }
+        if (editor.dual && stamps.length) {
+          const plain = await executeImage(item, settings.mode, { ...opts, stamps: item.annotations || [], thumbnail: false }, signal);
+          plain.unmarked = true;
+          const limit = opts.preset?.maxBytes ?? opts.targetBytes;
+          plain.targetMissed = Boolean(limit && plain.blob.size > limit);
+          outputs.push(plain);
         }
         if (policy.camera || policy.credit || Object.keys(policy.fields).length) {
           const source = policy.camera || policy.credit ? readMetadata(await item.file.arrayBuffer()).exif : {};
@@ -944,17 +959,29 @@ els.outputFormat.addEventListener('change', () => {
 for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPriority]) {
   input.addEventListener('change', scheduleAutoRecompress);
 }
-els.watermark.addEventListener('input', scheduleAutoRecompress);
+const readStamps = bindStampEditor(scheduleAutoRecompress);
+const annotations = bindAnnotations(getSelectedItem, scheduleAutoRecompress);
+document.getElementById('stamp-noise').onchange = scheduleAutoRecompress;
 
-els.compressBtn.addEventListener('click', compressAll);
+els.compressBtn.addEventListener('click', () => {
+  clearTimeout(state.debounceTimer);
+  void compressAll();
+});
 
-els.downloadBtn.addEventListener('click', () => {
+els.downloadBtn.addEventListener('click', async () => {
   const item = getSelectedItem();
   if (!item?.outputBlob) return;
   const filename = journalism.checked
     ? buildOutputFilename('imagem', item.outputFormat, false)
     : buildOutputFilename(item.file.name, item.outputFormat, els.keepSuffix.checked);
-  downloadBlob(item.outputBlob, filename);
+  const plain = item.outputs.find((entry) => entry.unmarked);
+  if (plain) {
+    const zip = await createZipBlob([
+      { name: filename.replace(/(\.[^.]+)$/, '-com-marca$1'), data: item.outputBlob },
+      { name: filename.replace(/(\.[^.]+)$/, '-sem-marca$1'), data: plain.blob }
+    ]);
+    downloadBlob(zip, filename.replace(/\.[^.]+$/, '-versoes.zip'));
+  } else downloadBlob(item.outputBlob, filename);
 });
 
 function clearArchiveParts() {
@@ -1043,6 +1070,7 @@ function removeBatchItems(items) {
     els.dropzone.classList.remove('is-compact');
     updateContext(null, null);
     imageAnalysis.reset();
+    annotations.update(null);
     comparisonTools.update(null);
   } else {
     openBatchItem(getSelectedItem().id);

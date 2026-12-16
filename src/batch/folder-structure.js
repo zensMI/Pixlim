@@ -56,7 +56,7 @@ export function preserveFolderStructure(files, options = {}) {
         height: file.height,
         preset: file.preset
       },
-      renameOpts
+      { ...renameOpts, suffix: (renameOpts.suffix || '') + (file.variant || '') }
     );
 
     const directory = dirSegments.join('/');

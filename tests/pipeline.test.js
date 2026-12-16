@@ -626,3 +626,21 @@ it('applies fresh one-level RGB noise while preserving alpha and invisible pixel
     assert.equal(Math.abs(value - input.data[i]), i < 4 || i % 4 === 3 ? 0 : 1);
   }
 });
+
+it('fits rotated marks inside the safe area at all nine anchors', async () => {
+  const { stampBounds, stampText } = await import('../src/pipeline/stamps.js');
+  for (let position = 0; position < 9; position++) {
+    for (const angle of [-45, 0, 28, 90, 180]) {
+      const { x, y, scale, radians } = stampBounds(800, 400, 950, 80, {
+        position, angle, dx: -90, dy: 50, safe: true
+      });
+      const halfW = (950 * Math.abs(Math.cos(radians)) + 80 * Math.abs(Math.sin(radians))) * scale / 2;
+      const halfH = (950 * Math.abs(Math.sin(radians)) + 80 * Math.abs(Math.cos(radians))) * scale / 2;
+      assert.ok(x - halfW >= 80 - 1e-6 && x + halfW <= 720 + 1e-6);
+      assert.ok(y - halfH >= 60 - 1e-6 && y + halfH <= 340 + 1e-6);
+    }
+  }
+  assert.equal(stampText('{nome} · {data} · {seq}', {
+    name: 'área.1.jpg', date: '2026:12:15 08:23:00', sequence: 12
+  }), 'área.1 · 2026:12:15 08:23:00 · 012');
+});
