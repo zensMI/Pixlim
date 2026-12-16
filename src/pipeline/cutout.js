@@ -143,6 +143,10 @@ export async function applyCutout(canvas, options) {
   if (removal === 'white') img = removeWhiteBackground(img, { threshold: 255 - tolerance, feather: ramp });
   if (removal === 'ink') img = inkMask(img);
   if (removal === 'key') img = chromaKey(img, { keyColor: options.key, tolerance, feather: ramp });
+  if (removal === 'u2netp') {
+    const { isolateForeground } = await import('../ai/foreground.js');
+    img = await isolateForeground(canvas, img);
+  }
   if (removal === 'border') {
     const { removeBackgroundHeuristic } = await import('../ai/vision.js');
     img = createImageData(width, height, removeBackgroundHeuristic(img, { tolerance, feather: ramp }).data);

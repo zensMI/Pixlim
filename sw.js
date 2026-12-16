@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v45';
+const CACHE_NAME = 'pixlim-v46';
 const ASSETS = [
   './',
   './index.html',
@@ -87,6 +87,10 @@ const ASSETS = [
   './src/ui/stamp-editor.js',
   './src/ui/annotations.js',
   './src/ai/vision.js',
+  './src/ai/install.js',
+  './src/ai/onnx.js',
+  './src/ai/foreground.js',
+  './src/ui/foreground-model.js',
   './src/ai/framing.js',
   './public/codecs/jsfeat/face.js',
   './src/ai/runtime.js',
@@ -152,6 +156,11 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   const vendorPath = new URL('./public/codecs/', self.registration.scope).pathname;
   const path = new URL(event.request.url).pathname;
+  if (path.startsWith(new URL('./public/models/', self.registration.scope).pathname)) {
+    event.respondWith(caches.open('pixlim-onnx-v1').then(async cache =>
+      await cache.match(event.request) || fetch(event.request)));
+    return;
+  }
   if (path.startsWith(new URL('./public/ocr/', self.registration.scope).pathname)) {
     event.respondWith(caches.open('pixlim-ocr-v1').then(async cache =>
       await cache.match(event.request) || fetch(event.request)));

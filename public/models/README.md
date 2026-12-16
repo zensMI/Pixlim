@@ -1,0 +1,13 @@
+# Modelos locais
+
+O motor WebAssembly vem de onnxruntime-web 1.22.0 (dist/ort.wasm.min.mjs,
+dist/ort-wasm-simd-threaded.mjs e dist/ort-wasm-simd-threaded.wasm).
+A licença MIT e os avisos de terceiros acompanham os binários.
+
+O [U²-NetP](https://github.com/xuebinqin/U-2-Net) usa o
+[modelo ONNX do rembg](https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2netp.onnx).
+A licença Apache 2.0 está em LICENSE-U2Net.
+
+Os arquivos são servidos pela própria instalação. Preserve seus bytes,
+use os tipos MIME de JavaScript e WebAssembly e atualize os hashes SHA-256
+em src/ai/onnx.js e a versão do cache em sw.js e src/ai/onnx.js ao trocar arquivos.

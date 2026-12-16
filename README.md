@@ -265,3 +265,12 @@ Aplicar enquadramento e privacidade ao lote e depois Comprimir Lote. O
 Pixlim refaz a detecção por imagem em uma amostra de até 600 px. Confira
 cada resultado antes de compartilhar. Rostos pequenos, inclinados ou de
 perfil podem passar despercebidos. A pixelização não garante anonimato.
+
+### Remoção de fundo por IA
+
+Em Recorte de fundo e máscara, baixe o pacote U²-NetP e selecione IA local
+em Remoção. O pacote inclui o motor ONNX e ocupa cerca de 15,85 MB.
+O modelo estima uma máscara de 320 × 320 px, aplicada à imagem na resolução
+de trabalho. Para detalhes finos, revise a prévia e use os pincéis.
+Escolha PNG ou WebP para preservar a transparência. O pacote pode ser
+removido no mesmo painel. A instalação requer HTTPS ou localhost.

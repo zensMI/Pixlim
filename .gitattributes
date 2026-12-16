@@ -1,3 +1,7 @@
 # Preserve the exact published bytes checked by the offline OCR installer.
 public/ocr/*.js -text -diff
 public/ocr/*.gz -text -diff
+public/models/*.mjs -text -diff
+public/models/*.onnx -text -diff
+public/models/*.wasm -text -diff
+public/models/ThirdPartyNotices.txt -text -diff

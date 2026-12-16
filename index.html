@@ -338,11 +338,17 @@
             <summary>Recorte de fundo e máscara</summary>
             <p class="stat-sub">A remoção e os ajustes valem para o lote. Os traços pertencem à imagem selecionada. Use PNG ou WebP para manter a transparência.</p>
             <div class="field-row batch-tools">
+              <button type="button" id="cutout-install" class="chip-btn" disabled>Baixar IA de recorte</button>
+              <button type="button" id="cutout-delete" class="chip-btn" disabled>Remover pacote</button>
+              <span id="cutout-model" role="status"></span>
+            </div>
+            <div class="field-row batch-tools">
               <label>Remoção
                 <select id="cutout-removal" class="select">
                   <option value="">Nenhuma</option><option value="key">Chroma key</option>
                   <option value="white">Fundo branco</option><option value="ink">Assinatura digitalizada</option>
                   <option value="border">Remover pelas bordas</option>
+                  <option value="u2netp" disabled>IA local · U²-NetP</option>
                 </select>
               </label>
               <label>Cor-chave <input type="color" id="cutout-key" value="#00ff00" /></label>

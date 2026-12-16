@@ -1,3 +1,4 @@
+import { installVerified } from '../ai/install.js';
 const base = new URL('../../public/ocr/', import.meta.url);
 const url = file => new URL(file, base).href;
 const engine = ['tesseract.esm.min.js', 'worker.min.js', 'tesseract-core-lstm.wasm.js'];
@@ -83,26 +84,7 @@ export function bindOcr(getItem) {
     status.textContent = 'Baixando arquivos de reconhecimento…';
     const store = await cache();
     const files = missing();
-    const responses = await Promise.all(files.map(async file => {
-      const response = await fetch(url(file), { cache: 'no-store' });
-      const data = await response.clone().arrayBuffer();
-      const digest = await crypto.subtle.digest('SHA-256', data);
-      const hex = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
-      if (!response.ok || data.byteLength !== assets[file].bytes || hex !== assets[file].sha256) {
-        throw new Error('Pacote inválido');
-      }
-      return response;
-    }));
-    const added = [];
-    try {
-      for (const [index, file] of files.entries()) {
-        await store.put(url(file), responses[index]);
-        added.push(file);
-      }
-    } catch (error) {
-      await Promise.all(added.map(file => store.delete(url(file))));
-      throw error;
-    }
+    await installVerified(store, files, assets, url);
     status.textContent = 'Idioma pronto para uso offline.';
   });
 
