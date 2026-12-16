@@ -1,8 +1,10 @@
+import { bindOcr } from './ocr.js';
 import { bindMetadataReport, inspectBlob } from './metadata-report.js';
 import { bindVisualAudit } from './visual-audit.js';
 import { downloadBlob } from '../utils/download.js';
 
 export function bindImageAnalysis({ inspect, exportButton, summary, palette, getItem }) {
+  const refreshOcr = bindOcr(getItem);
   const report = bindMetadataReport();
   const refreshAudit = bindVisualAudit(getItem, palette);
   let metadataReport;
@@ -10,6 +12,7 @@ export function bindImageAnalysis({ inspect, exportButton, summary, palette, get
   let reportOutput;
 
   function reset() {
+    refreshOcr();
     report.reset();
     reportItem = null;
     reportOutput = null;

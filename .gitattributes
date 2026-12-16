@@ -1,0 +1,3 @@
+# Preserve the exact published bytes checked by the offline OCR installer.
+public/ocr/*.js -text -diff
+public/ocr/*.gz -text -diff

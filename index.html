@@ -426,6 +426,29 @@
               <button id="inspect-image" class="btn btn-secondary" type="button" disabled>Analisar</button>
               <button id="export-metadata" class="btn btn-secondary" type="button" disabled>Baixar metadados JSON</button>
             </div>
+            <details id="ocr-panel">
+              <summary>Extrair texto e gerenciar idiomas</summary>
+              <p>O reconhecimento usa a prévia original e funciona offline depois de baixar o idioma.</p>
+              <div class="field-row batch-tools">
+                <label>Idioma do texto
+                  <select class="select" id="ocr-language">
+                    <option value="por">Português</option>
+                    <option value="eng">Inglês</option>
+                  </select>
+                </label>
+                <button type="button" class="chip-btn" id="ocr-install" disabled>Baixar idioma</button>
+                <button type="button" class="chip-btn" id="ocr-delete" disabled>Remover idioma</button>
+              </div>
+              <p class="stat-sub" id="ocr-storage"></p>
+              <div class="field-row batch-tools">
+                <button type="button" class="chip-btn" id="ocr-read" disabled>Extrair texto</button>
+                <button type="button" class="chip-btn" id="ocr-copy" disabled>Copiar texto</button>
+              </div>
+              <p id="ocr-status" role="status"></p>
+              <label>Texto reconhecido
+                <textarea id="ocr-text" rows="6" style="display:block;width:100%" spellcheck="false"></textarea>
+              </label>
+            </details>
             <p id="visual-status" class="stat-sub" role="status"></p>
             <section id="visual-audit" hidden>
               <div class="field-row batch-tools">

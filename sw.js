@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v43';
+const CACHE_NAME = 'pixlim-v44';
 const ASSETS = [
   './',
   './index.html',
@@ -94,6 +94,7 @@ const ASSETS = [
   './src/analysis/metrics.js',
   './src/analysis/visual-audit.js',
   './src/ui/visual-audit.js',
+  './src/ui/ocr.js',
   './src/ui/pixel-inspector.js',
   './src/codecs/animation.js',
   './src/codecs/base64.js',
@@ -137,7 +138,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((key) => key.startsWith('pixlim-') && key !== CACHE_NAME && key !== 'pixlim-codec-assets-v1')
+          .filter((key) => /^pixlim-v[0-9]+$/.test(key) && key !== CACHE_NAME)
           .map((key) => caches.delete(key))
       )
     )
@@ -149,7 +150,12 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   const vendorPath = new URL('./public/codecs/', self.registration.scope).pathname;
   const path = new URL(event.request.url).pathname;
-  const cacheOnDemand = path.startsWith(vendorPath) && !['hqx/','raster/','psd/'].some(dir => path.startsWith(vendorPath + dir));
+  if (path.startsWith(new URL('./public/ocr/', self.registration.scope).pathname)) {
+    event.respondWith(caches.open('pixlim-ocr-v1').then(async cache =>
+      await cache.match(event.request) || fetch(event.request)));
+    return;
+  }
+  const cacheOnDemand = path.startsWith(vendorPath) && !['hqx/','raster/','psd/','zxing/'].some(dir => path.startsWith(vendorPath + dir));
   event.respondWith((async () => {
     const cache = await caches.open(cacheOnDemand ? 'pixlim-codec-assets-v1' : CACHE_NAME);
     const cached = await cache.match(event.request, { ignoreSearch: event.request.mode === 'navigate' });

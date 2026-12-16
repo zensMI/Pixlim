@@ -240,3 +240,15 @@ Códigos pequenos podem exigir um recorte em arquivo separado.
 A sugestão de nome e o rascunho de texto alternativo usam a cena estimada,
 a orientação e as cores da saída. Revise o texto para descrever o assunto
 e a finalidade da imagem. As edições ficam na sessão para aquela saída.
+
+### OCR local
+
+Em Análise da imagem, abra Extrair texto e gerenciar idiomas. Escolha
+português ou inglês e baixe o pacote uma vez por navegador em HTTPS ou
+localhost. O motor compartilhado ocupa 4,13 MB, o português 1,39 MB e o
+inglês 2,95 MB. O painel mostra o espaço ocupado e permite remover cada
+idioma. Ao remover o último, o Pixlim também apaga o motor do cache de OCR.
+
+A extração ocorre em um worker no dispositivo, inclusive após recarregar
+offline. Revise o resultado antes de copiar. A leitura usa a prévia original,
+que pode ter resolução reduzida em formatos convertidos para visualização.
