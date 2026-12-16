@@ -714,3 +714,37 @@ describe('restoration', () => {
     sharpenCanvas(canvas, { method: 'safe' }, 'image/png');
   });
 });
+
+import { brushEffects } from '../src/pipeline/styles.js';
+
+describe('visual recipes', () => {
+  const image = createImageData(32, 16);
+  for (let i = 0; i < image.data.length; i += 4) {
+    image.data.set([i % 8 ? 120 : 0, 40, 80, 255], i);
+  }
+
+  it('maps local contrast and offsets RGB without modifying alpha', () => {
+    for (const op of ['heatmap', 'glitch']) {
+      const result = runPipeline(image, [{ op }]);
+      assert.notDeepEqual(result.data, image.data);
+      assert.ok(result.data.every((v, i) => i % 4 !== 3 || v === 255));
+    }
+  });
+
+  it('keeps frosted glass and blur local to a continuous stroke', () => {
+    const stroke = { radius: 20, path: [{ x: .1, y: .5 }, { x: .9, y: .5 }] };
+    const blur = brushEffects(image, [{ ...stroke, kind: 'blur' }]);
+    const glass = brushEffects(image, [{ ...stroke, kind: 'glass' }]);
+    const middle = 4 * (8 * image.width + 16);
+    assert.ok(glass.data[middle] > blur.data[middle]);
+    assert.notEqual(blur.data[middle], image.data[middle]);
+    assert.deepEqual(glass.data.slice(0, 128), image.data.slice(0, 128));
+  });
+
+  it('respects the order of decorative effects', () => {
+    const frame = { op: 'windowFrame', theme: 'browser' };
+    const floor = { op: 'reflection', fraction: .5 };
+    assert.equal(runPipeline(image, [frame, floor]).height, 36);
+    assert.equal(runPipeline(image, [floor, frame]).height, 32);
+  });
+});

@@ -1,3 +1,4 @@
+import { brushEffects } from './styles.js';
 import { cloneImageData, createImageData, luminance } from './image-data.js';
 import { deblock, deband, denoise, gaussianBlur, highPass, restoreScannedDoc, sobel, unsharpMask } from './filters.js';
 import { autoLevels, highlightsShadows } from './color.js';
@@ -174,7 +175,12 @@ export async function restoreCanvas(canvas, config) {
   if (!config) return canvas;
   const ctx = canvas.getContext('2d');
   let img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  if (config.points?.length) img = retouch(img, config.points);
+  if (config.points?.length) {
+    const spots = config.points.filter(point => !point.path);
+    const strokes = config.points.filter(point => point.path);
+    if (spots.length) img = retouch(img, spots);
+    if (strokes.length) img = brushEffects(img, strokes);
+  }
   if (config.deblock) img = deblock(img, { strength: config.strength });
   if (config.noise) img = reduceNoise(img, config.noise, config.strength);
   if (config.profile === 'doc') img = restoreScannedDoc(img);

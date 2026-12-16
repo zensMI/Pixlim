@@ -173,3 +173,11 @@ Escolha o perfil e os filtros nos ajustes de restauração. Na comparação a 10
 A nitidez é aplicada após o redimensionamento, antes da codificação. O modo automático atua nas reduções e o perfil seguro aplica nitidez leve em WebP e AVIF. O HQX local amplia ilustrações em 2×, 3× ou 4× até 4096 px por lado. Os limites de dimensão da exportação ainda podem reduzir a saída. Os filtros de recuperação ajustam os pixels disponíveis e não recuperam detalhes perdidos em áreas totalmente brancas ou pretas.
 
 Execute `python tests/browser_restoration.py` para verificar no Chromium offline o ZIP com retoques individuais, o HQX e a saída binária para códigos.
+
+### Filtros e receitas
+
+Depois de abrir uma imagem, escolha um efeito em **Filtros e receitas**, ajuste os parâmetros e clique em **Adicionar à receita**. Use **Subir** para mudar a ordem. Salvar com um nome já existente substitui a sequência nesse navegador. Carregue a receita e comprima o lote para aplicar a mesma sequência a todas as imagens.
+
+Na visualização de nitidez, escolha um pincel de mosaico, desfoque ou vidro fosco e arraste sobre a saída. Os traços pertencem à imagem selecionada e ficam fora das receitas. Mudanças de enquadramento podem deslocar a área coberta. Confira o arquivo final antes de compartilhar. Desfoque e mosaico podem deixar informações reconhecíveis.
+
+O teste `python tests/browser_effects.py` verifica a persistência offline, uma receita em 20 PNGs, o pincel de mosaico e os efeitos nos quadros extraídos em ZIP.

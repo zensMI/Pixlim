@@ -48,6 +48,16 @@ export function bindRestoration(onChange) {
       ctx.strokeStyle = '#ff9842';
       ctx.lineWidth = 1.5;
       for (const point of edits(active)) {
+        if (point.path) {
+          ctx.save();
+          ctx.lineCap = ctx.lineJoin = 'round';
+          ctx.lineWidth = 2 * point.radius * Math.min(w, h) / 100;
+          ctx.globalAlpha = .25;
+          ctx.beginPath();
+          for (const p of point.path) ctx.lineTo(left + p.x * w, top + p.y * h);
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.beginPath();
         ctx.arc(left + point.x * w, top + point.y * h, point.radius * Math.min(w, h) / 100, 0, Math.PI * 2);
         ctx.stroke();
@@ -98,7 +108,15 @@ export function bindRestoration(onChange) {
         const rect = canvas.getBoundingClientRect();
         const x = cx + (event.clientX - rect.left - rect.width / 2) / w;
         const y = cy + (event.clientY - rect.top - rect.height / 2) / h;
-        if (x >= 0 && x < 1 && y >= 0 && y < 1) replace([...edits(active), { kind, x, y, radius: numeric('brush') }]);
+        if (x < 0 || x >= 1 || y < 0 || y >= 1) return;
+        const point = { kind, x, y, radius: numeric('brush') };
+        if (['mosaic', 'blur', 'glass'].includes(kind)) {
+          canvas.setPointerCapture(event.pointerId);
+          point.path = [{ x, y }];
+          drag = { point, w, h, x: event.clientX, y: event.clientY };
+          points.set(active, [...edits(active), point]);
+          paint();
+        } else replace([...edits(active), point]);
         return;
       }
       canvas.setPointerCapture(event.pointerId);
@@ -106,11 +124,21 @@ export function bindRestoration(onChange) {
     };
     canvas.onpointermove = (event) => {
       if (!drag || !event.isPrimary) return;
+      if (drag.point) {
+        const { point, x, y, w, h } = drag;
+        point.path.push({ x: clamp(point.x + (event.clientX - x) / w), y: clamp(point.y + (event.clientY - y) / h) });
+        paint();
+        return;
+      }
       cx = clamp(drag.cx - (event.clientX - drag.x) / drag.w);
       cy = clamp(drag.cy - (event.clientY - drag.y) / drag.h);
       paint();
     };
-    canvas.onlostpointercapture = () => { drag = null; };
+    canvas.onlostpointercapture = () => {
+      const changed = drag?.point;
+      drag = null;
+      if (changed) onChange();
+    };
   });
   field('undo').onclick = () => replace(edits(active).slice(0, -1));
   field('clear').onclick = () => replace([]);

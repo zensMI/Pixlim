@@ -1,3 +1,4 @@
+import { windowFrame, reflection, glitch, heatmap } from './styles.js';
 import { calcSize } from '../core/resizer.js';
 /**
  * Declarative, composable ImageData / Canvas processing pipeline with Undo/Redo & JSON serialization.
@@ -167,6 +168,7 @@ const OPERATIONS = new Map([
   ['applyCubeLut', (img, p) => applyCubeLut(img, p.lut ?? p.cube, p)],
 
   // Filters & Restoration
+  ['windowFrame', windowFrame], ['reflection', reflection], ['glitch', glitch], ['heatmap', heatmap],
   ['blur', (img, p) => gaussianBlur(img, p)],
   ['gaussianBlur', (img, p) => gaussianBlur(img, p)],
   ['motionBlur', (img, p) => motionBlur(img, p)],

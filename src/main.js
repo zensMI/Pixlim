@@ -1,3 +1,4 @@
+import { bindEffects } from './ui/effects.js';
 import { bindRestoration } from './ui/restoration.js';
 import { bindCutoutEditor } from './ui/cutout-editor.js';
 import { bindAnnotations } from './ui/annotations.js';
@@ -519,6 +520,7 @@ async function compressAll({ items = state.items } = {}) {
   const editor = readStamps();
   const cutoutFor = cutoutEditor.settings();
   const restoreFor = restoration.read();
+  const effects = readEffects();
   const extraFormats = batch
     ? ['jpeg', 'webp', 'png', 'avif'].filter((format) => batchField(`extra-${format}`).checked)
       .map((format) => `image/${format}`)
@@ -552,7 +554,7 @@ async function compressAll({ items = state.items } = {}) {
         if (getSelectedItem() === item) els.downloadBtn.disabled = true;
         renderBatchGrid();
         const stamps = await editor.resolve(item, state.items.indexOf(item) + 1, privateMode);
-        const opts = { ...settings.options, ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
+        const opts = { ...settings.options, steps: [...(settings.options.steps ?? []), ...effects], ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
         if (privateMode || perturb) {
           opts.journalism = true;
           opts.steps = [...(opts.steps ?? []), { op: 'privacyNoise' }];
@@ -965,6 +967,7 @@ els.outputFormat.addEventListener('change', () => {
 for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPriority]) {
   input.addEventListener('change', scheduleAutoRecompress);
 }
+const readEffects = bindEffects(scheduleAutoRecompress);
 const restoration = bindRestoration(scheduleAutoRecompress);
 const cutoutEditor = bindCutoutEditor({
   getItems: () => state.items,

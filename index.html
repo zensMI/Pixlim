@@ -223,18 +223,21 @@
             </div>
           </div>
           <details class="batch-options" id="restore-panel">
-            <summary>Visualização de nitidez e retoques</summary>
+            <summary>Visualização de nitidez, retoques e pincéis</summary>
             <div class="field-row batch-tools">
               <label>Ampliação<select id="restore-zoom" class="select"><option value="1">100%</option><option value="2">200%</option></select></label>
               <label>Ferramenta<select id="restore-tool" class="select">
                 <option value="pan">Mover prévia</option><option value="eye">Olhos vermelhos</option>
                 <option value="spot">Corrigir mancha</option>
+                <option value="mosaic">Pincel de mosaico</option>
+                <option value="blur">Pincel de desfoque</option>
+                <option value="glass">Vidro fosco</option>
               </select></label>
               <label>Raio (% do lado menor)<input id="restore-brush" class="input" type="number" value="2" min=".1" max="20" step=".1" /></label>
               <button type="button" id="restore-undo" class="chip-btn">Desfazer ponto</button>
               <button type="button" id="restore-clear" class="chip-btn">Limpar pontos</button>
             </div>
-            <small>Arraste para navegar. Com a ferramenta escolhida, clique na prévia da saída para retocar a imagem selecionada. Em lote, clique em Comprimir Lote para atualizar.</small>
+            <small>Na saída, clique para retocar ou arraste para pintar. Use Mover prévia para navegar. Confira a exportação antes de compartilhar dados sensíveis. Em lote, clique em Comprimir Lote para atualizar.</small>
             <div class="restore-pair">
               <figure><canvas id="restore-before"></canvas><figcaption>Original</figcaption></figure>
               <figure><canvas id="restore-after"></canvas><figcaption>Saída</figcaption></figure>
@@ -603,6 +606,23 @@
             </select>
           </details>
 
+          <details class="field" id="effects-panel">
+            <summary>Filtros e receitas</summary>
+            <label>Efeito<select class="select" id="effects-type"></select></label>
+            <div id="effects-fields" class="field-row batch-tools"></div>
+            <button type="button" class="chip-btn" id="effects-add">Adicionar à receita</button>
+            <ol id="effects-list"></ol>
+            <button type="button" class="chip-btn" id="effects-clear">Limpar efeitos</button>
+            <label>Nome da receita<input class="input" id="effects-name" maxlength="64"></label>
+            <button type="button" class="chip-btn" id="effects-save">Salvar ou substituir</button>
+            <label>Receitas locais<select class="select" id="effects-saved"></select></label>
+            <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="effects-load">Carregar</button>
+              <button type="button" class="chip-btn" id="effects-delete">Excluir receita</button>
+            </div>
+            <p id="effects-status" role="status" class="stat-sub"></p>
+            <p class="stat-sub">A sequência vale para todo o lote. Para efeitos locais, use os pincéis na visualização de nitidez e retoques.</p>
+          </details>
           <details class="field" id="restore-settings">
             <summary>Nitidez e restauração</summary>
             <label>Perfil de restauração

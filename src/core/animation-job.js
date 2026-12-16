@@ -1,4 +1,4 @@
-import { restoreCanvas, sharpenCanvas } from '../pipeline/restoration.js';
+import { sharpenCanvas } from '../pipeline/restoration.js';
 import { canvasToBlob, createCanvas, renderImage } from './compressor.js';
 import { readAnimation } from './animation-input.js';
 import { createZipBlob } from './zip.js';
@@ -21,20 +21,15 @@ export async function processAnimation(bitmap, mode, options, edit) {
     if (frameCount < 2) throw new Error('A imagem selecionada tem apenas um quadro.');
     const entries = [];
     for (const [index, frame] of frames.entries()) {
-      if (options.journalism) {
-        const { runPipeline } = await import('../pipeline/pipeline.js');
-        const noisy = runPipeline(frame, [{ op: 'privacyNoise' }]);
-        frame.data = noisy.data;
-      }
-      if (options.stamps?.length || options.cutout || options.restore || options.sharpen) {
-        const { drawStamps } = await import('../pipeline/stamps.js');
+      if (options.steps?.length || options.rotation || options.stamps?.length || options.cutout || options.restore || options.sharpen || options.journalism) {
         const canvas = createCanvas(frame.width, frame.height);
-        const ctx = canvas.getContext('2d');
-        ctx.putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
-        const target = options.cutout ? await (await import('../pipeline/cutout.js')).applyCutout(canvas, options.cutout) : canvas;
-        await restoreCanvas(target, options.restore);
-        sharpenCanvas(target, options.sharpen, 'png');
-        await drawStamps(target, options.stamps);
+        canvas.getContext('2d').putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
+        const steps = [...(options.steps ?? [])];
+        if (options.journalism && !steps.some(step => step.op === 'privacyNoise')) steps.push({ op: 'privacyNoise' });
+        const target = await edit(canvas, { ...options, steps });
+        if (options.sharpen) sharpenCanvas(target, {
+          ...options.sharpen, sourceWidth: frame.width, sourceHeight: frame.height
+        }, 'png');
         frame.width = target.width;
         frame.height = target.height;
         frame.data = target.getContext('2d').getImageData(0, 0, target.width, target.height).data;
