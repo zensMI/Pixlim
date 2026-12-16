@@ -150,6 +150,16 @@ function buildMedianCutPalette(data, maxColors) {
     entry.aSum += a;
   }
 
+  // Sampling must never discard the only transparent or visible pixels.
+  if (step > 1 && (!hasZeroAlpha || !colorCounts.size)) {
+    for (let i = 0; i < data.length; i += 4) {
+      if (!data[i+3]) hasZeroAlpha = true;
+      else if (!colorCounts.size) {
+        colorCounts.set(0, { count: 1, rSum: data[i], gSum: data[i+1], bSum: data[i+2], aSum: data[i+3] });
+      }
+      if (hasZeroAlpha && colorCounts.size) break;
+    }
+  }
   const items = [];
   for (const e of colorCounts.values()) {
     items.push({

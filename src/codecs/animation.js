@@ -191,7 +191,7 @@ export function encodeAnimatedGIF(
     loop = 0,
     delayMs = 100,
     maxColors = 256,
-    dither = false
+    dither = false, ditherStrength = 1
   } = {}
 ) {
   if (!Array.isArray(frames) || frames.length === 0 || !width || !height) {
@@ -228,7 +228,7 @@ export function encodeAnimatedGIF(
     const pixels = new Uint8ClampedArray(frame.data);
     for (let i = 3; i < pixels.length; i += 4) pixels[i] = pixels[i] < 128 ? 0 : 255;
     const q = quantizeImageData({ width: frame.width, height: frame.height, data: pixels }, {
-      maxColors: frames.length > 1 ? Math.min(maxColors, 255) : maxColors, dither
+      maxColors: frames.length > 1 ? Math.min(maxColors, 255) : maxColors, dither, ditherStrength
     });
     if (frames.length > 1 && q.palette[0][3] !== 0) {
       q.palette.unshift([0, 0, 0, 0]);

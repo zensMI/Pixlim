@@ -79,13 +79,15 @@ export { EXTENDED_CODEC_FORMATS } from './formats.js';
  */
 export async function encodeWithCodec(formatId, image, options = {}) {
   switch (formatId) {
+    case 'dds':
+      return { bytes: await (await import('./raster-wasm.js')).encodeDDS(image,options), mimeType: 'image/vnd-ms.dds' };
     case 'bmp':
       return { bytes: encodeBMP(image, options), mimeType: 'image/bmp' };
     case 'ico':
       return { bytes: encodeMultiResICO(image, options.sizes), mimeType: 'image/x-icon' };
     case 'cur':
       return {
-        bytes: encodeCUR([{ width: image.width, height: image.height, data: image.data, hotspotX: options.hotspotX ?? 0, hotspotY: options.hotspotY ?? 0 }]),
+        bytes: encodeCUR([{ width: image.width, height: image.height, data: image.data, hotspotX: Math.min(image.width-1,options.hotspotX ?? 0), hotspotY: Math.min(image.height-1,options.hotspotY ?? 0) }]),
         mimeType: 'image/x-win-bitmap'
       };
     case 'tga':
@@ -131,6 +133,7 @@ export async function encodeWithCodec(formatId, image, options = {}) {
  * @param {string} [hintFormat]
  */
 export async function decodeWithCodec(bytes, hintFormat) {
+  if (hintFormat === 'dds') return (await import('./raster-wasm.js')).decodeDDS(bytes);
   if (hintFormat === 'tga') return decodeTGA(bytes);
 
   if (bytes.length >= 4) {

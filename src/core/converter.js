@@ -93,6 +93,9 @@ export function formatLabel(mimeType) {
     'image/avif': 'AVIF',
     'image/gif': 'GIF',
     'image/heic': 'HEIC / HEIF',
+    'image/vnd.adobe.photoshop': 'PSD',
+    'image/vnd-ms.dds': 'DDS',
+    'image/svg+xml': 'SVG',
     'image/bmp': 'BMP',
     'video/mp4': 'MP4',
     'video/webm': 'WebM (vídeo)'

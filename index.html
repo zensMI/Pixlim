@@ -44,12 +44,12 @@
           id="file-input"
           class="sr-only"
           type="file"
-          accept="image/jpeg,image/png,image/apng,.apng,image/webp,image/avif,image/gif,image/bmp,.qoi,.tga,.tiff,.tif,.ico,.cur,.ppm,.pgm,.pbm,.jxl,.heic,.heif,image/heic,image/heif,video/mp4,video/webm,.mp4,.webm"
+          accept=".dds,.psd,.svg,image/svg+xml,image/vnd.adobe.photoshop,image/vnd-ms.dds,image/jpeg,image/png,image/apng,.apng,image/webp,image/avif,image/gif,image/bmp,.qoi,.tga,.tiff,.tif,.ico,.cur,.ppm,.pgm,.pbm,.jxl,.heic,.heif,image/heic,image/heif,video/mp4,video/webm,.mp4,.webm"
           multiple
         />
         <p class="dropzone-title">Arraste imagens aqui ou clique para selecionar</p>
         <p class="dropzone-sub">
-          Ou cole do clipboard (Ctrl+V) • JPG, PNG, WebP, AVIF, GIF, BMP, QOI, TGA, TIFF, ICO, CUR, JPEG XL, HEIC/HEIF e Netpbm • Vídeo MP4/WebM de até 15 s • Até 200 arquivos por lote
+          Ou cole do clipboard (Ctrl+V) • JPG, PNG, WebP, AVIF, GIF, BMP, QOI, TGA, TIFF, ICO, CUR, JPEG XL, HEIC/HEIF, PSD, DDS, SVG e Netpbm • Vídeo MP4/WebM de até 15 s • Até 200 arquivos por lote
         </p>
       </section>
 
@@ -63,6 +63,15 @@
         <small id="session-help" class="stat-sub">Cancela tarefas e reinicia a sessão. O histórico local e os presets ficam salvos.</small>
         <label class="checkbox-row"><input id="append-batch" type="checkbox" /> Adicionar ao lote atual</label>
       </div>
+
+      <details class="card remote-source" id="svg-import">
+        <summary>Resolução de entrada SVG</summary>
+        <p class="stat-sub">Escolha antes de importar. A escala é aplicada após a conversão de 96 DPI para a resolução escolhida.</p>
+        <div class="field-row batch-tools">
+          <label>Resolução (DPI)<select id="svg-dpi" class="select"><option>72</option><option selected>96</option><option>150</option><option>300</option><option>600</option></select></label>
+          <label>Escala (%)<input id="svg-scale" class="input" type="number" min="1" max="1600" value="100"></label>
+        </div>
+      </details>
 
       <details id="remote-source" class="card remote-source">
         <summary>Abrir imagem por URL</summary>
@@ -743,6 +752,44 @@
             </select>
           </div>
 
+          <div id="codec-settings">
+            <div class="field" data-codecs="mozjpeg" hidden>
+              <label class="checkbox-row"><input id="codec-progressive" type="checkbox" checked> JPEG progressivo</label>
+              <label>Subamostragem de croma<select class="select" id="codec-chroma">
+                <option value="auto">Automática</option><option value="444">4:4:4</option>
+                <option value="422">4:2:2</option><option value="420">4:2:0</option>
+              </select></label>
+            </div>
+            <div class="field" data-codecs="png8 gif" hidden>
+              <label>Cores da paleta<input class="input" type="number" id="codec-colors" value="256" min="2" max="256"></label>
+              <label class="checkbox-row"><input id="codec-dither" type="checkbox" checked> Dithering Floyd–Steinberg</label>
+              <label>Intensidade (%)<input class="input" type="number" id="codec-strength" min="0" max="100" value="100"></label>
+            </div>
+            <div class="field" data-codecs="cur" hidden>
+              <label>Ponto ativo X (px)<input id="codec-x" type="number" class="input" min="0" max="255" value="0"></label>
+              <label>Ponto ativo Y (px)<input id="codec-y" type="number" class="input" min="0" max="255" value="0"></label>
+            </div>
+            <div class="field" data-codecs="dds" hidden>
+              <label>Blocos DDS<select id="codec-dds" class="select"><option>DXT5</option><option>DXT1</option></select></label>
+            </div>
+            <div class="field" data-codecs="tiff" hidden>
+              <label>Compressão TIFF<select id="codec-tiff" class="select"><option value="deflate">Deflate</option><option value="lzw">LZW</option><option value="none">Sem compressão</option></select></label>
+            </div>
+            <div class="field" data-codecs="bmp tga" hidden>
+              <label>Profundidade<select class="select" id="codec-bits"><option value="32">32 bits com alfa</option><option value="24">24 bits RGB</option></select></label>
+            </div>
+            <div class="field" data-codecs="svg" hidden>
+              <label>Vetorização<select id="codec-trace" class="select"><option value="color">Colorida</option><option value="bw">Preto e branco</option></select></label>
+              <label>Paleta colorida<input id="codec-trace-colors" class="input" type="number" value="8" min="2" max="256"></label>
+              <label>Limiar preto e branco<input id="codec-threshold" class="input" type="number" value="128" min="0" max="255"></label>
+            </div>
+            <div class="field" data-codecs="pdf" hidden>
+              <label>Papel<select class="select" id="codec-page"><option value="auto">Tamanho da imagem</option><option>A4</option><option value="Letter">Carta</option></select></label>
+              <label>Margem (pt)<input id="codec-margin" type="number" class="input" min="0" max="250" value="20"></label>
+              <button type="button" class="chip-btn" id="codec-pdf-batch">Juntar páginas do lote em um PDF</button>
+              <p role="status" id="codec-pdf-status" class="stat-sub"></p>
+            </div>
+          </div>
           <div id="codec-effort-field" class="field" hidden>
             <label for="codec-effort">Esforço de compressão: <output id="codec-effort-value">3</output></label>
             <input id="codec-effort" class="range-input" type="range" min="0" max="9" value="3" />

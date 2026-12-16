@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v40';
+const CACHE_NAME = 'pixlim-v41';
 const ASSETS = [
   './',
   './index.html',
@@ -112,6 +112,13 @@ const ASSETS = [
   './src/codecs/tar.js',
   './src/codecs/tga.js',
   './src/codecs/tiff.js',
+  './src/codecs/tiff-lzw.js',
+  './src/codecs/raster-wasm.js',
+  './src/codecs/psd.js',
+  './src/ui/svg-import.js',
+  './src/ui/codec-settings.js',
+  './public/codecs/psd/read.js',
+  './public/codecs/raster/pixlim_raster.wasm',
   './src/codecs/wasm-codecs.js',
   './src/utils/history.js'
 ];
@@ -140,7 +147,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== self.location.origin) return;
   const vendorPath = new URL('./public/codecs/', self.registration.scope).pathname;
   const path = new URL(event.request.url).pathname;
-  const cacheOnDemand = path.startsWith(vendorPath) && !path.startsWith(vendorPath + 'hqx/');
+  const cacheOnDemand = path.startsWith(vendorPath) && !['hqx/','raster/','psd/'].some(dir => path.startsWith(vendorPath + dir));
   event.respondWith((async () => {
     const cache = await caches.open(cacheOnDemand ? 'pixlim-codec-assets-v1' : CACHE_NAME);
     const cached = await cache.match(event.request, { ignoreSearch: event.request.mode === 'navigate' });

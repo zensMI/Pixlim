@@ -59,7 +59,7 @@ export async function processAnimation(bitmap, mode, options, edit) {
   while (true) {
     attempts++;
     const { width, height } = edited[0];
-    const result = await encodeFrames(edited, requestedFormat, plays, quality);
+    const result = await encodeFrames(edited, requestedFormat, plays, quality, options.codecOptions);
     if (mode !== 'target' || result.blob.size <= options.targetBytes || (width === 1 && height === 1)) {
       return {
         ...result, width, height, frameCount, attempts, size: result.blob.size,
@@ -89,10 +89,10 @@ function readCanvas(canvas, delayMs = 100) {
   return { width, height, data, delayMs };
 }
 
-async function encodeFrames(frames, format, plays, quality) {
+async function encodeFrames(frames, format, plays, quality, codecOptions = {}) {
   if (format === 'gif') {
     const loop = plays === 0 ? 0 : plays === 1 ? null : Math.min(65535, plays - 1);
-    const bytes = encodeAnimatedGIF(frames, { loop, maxColors: Math.max(2, Math.round(256 * quality)) });
+    const bytes = encodeAnimatedGIF(frames, { loop, maxColors: Math.max(2, Math.round(256 * quality)), ...codecOptions });
     return { blob: new Blob([bytes], { type: 'image/gif' }), format: 'image/gif' };
   }
 

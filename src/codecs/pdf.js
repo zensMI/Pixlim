@@ -87,7 +87,8 @@ export async function buildPDF(
 
   const pageIds = [];
 
-  for (const img of images) {
+  for (const page of images) {
+    const img = typeof page === 'function' ? await page() : page;
     let imgWidth;
     let imgHeight;
     let imgStreamBytes;

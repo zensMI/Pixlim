@@ -11,8 +11,8 @@ Conversor e compressor de imagens **100% local, gratuito e sem backend**. Tudo r
   - **Por dimensão**: largura/altura máxima ou escala em % (50%, 25%), mantendo proporção e sem nunca ampliar.
   - **Por qualidade**: slider 0–100% com feedback em tempo real.
 - **Presets**: ajustes rápidos de tamanho e catálogo por plataforma, impressão e publicação. Inclui variantes, pacotes Twitch/favicon e presets personalizados com importação e exportação JSON.
-- **Exportação**: WebP, JPEG, PNG, AVIF (com fallback para WebP), PNG-8, BMP, TIFF, ICO, CUR, TGA, QOI, PPM, PGM, PBM, SVG vetorizado, PDF de uma página, MozJPEG progressivo e JPEG XL, WebP sem perda e AVIF sem perda.
-- **Importação**: JPEG, PNG, WebP, AVIF, GIF, BMP, TIFF básico, ICO, CUR, TGA, QOI, PPM, PGM, PBM, JPEG XL e a imagem principal de um arquivo HEIC/HEIF.
+- **Exportação**: WebP, JPEG, PNG, AVIF (com fallback para WebP), PNG-8, BMP, TIFF, ICO, CUR, TGA, QOI, PPM, PGM, PBM, SVG vetorizado, PDF individual ou multipágina, DDS, JPEG com controle de croma e JPEG XL, WebP sem perda e AVIF sem perda.
+- **Importação**: JPEG, PNG, WebP, AVIF, GIF, BMP, TIFF, PSD de 8 bits, SVG, DDS, ICO, CUR, TGA, QOI, PPM, PGM, PBM, JPEG XL e a imagem principal de um arquivo HEIC/HEIF.
 - **Animações**: converte GIF, APNG e WebP animado, preservando quadros, duração e repetições. Também extrai quadros compostos para um ZIP de PNGs. Vídeos MP4/WebM de até 15 segundos podem virar GIF ou WebP animado, com amostragem a 12 quadros por segundo.
 - **Edição**: rotação em quartos de volta, recorte por proporção, escala de cinza, ajustes automáticos de cor, nitidez, redução de ruído, remoção de fundo branco e marca d’água de texto.
 - **Análise local**: paleta dominante, SSIM e PSNR em uma amostra com proporção compatível e download de metadados JSON com SHA-256.
@@ -221,3 +221,15 @@ No modo **Tamanho alvo**, a tolerância permite encerrar a busca de qualidade co
 A conversão para sRGB usa o gerenciamento de cores do navegador. A opção ICC copia um perfil RGB identificado como sRGB de JPEG, PNG ou WebP para JPEG ou PNG. Use **Economia mensal e prévias de carregamento** para estimar a transferência evitada e gerar LQIP de 20 px, BlurHash e ThumbHash. Em Ferramentas de desenvolvedor, **SVG otimizado** remove IDs sem referências locais e arredonda coordenadas de caminhos sem arcos. Confira o resultado antes de substituir arquivos usados com CSS externo.
 
 Execute `python tests/browser_adaptive.py` para testar qualidade, cache, ICC, otimização de SVG, economia, transparência e controle de esforço. O teste usa Playwright, Chromium, Pillow, NumPy e OpenCV.
+
+### Formatos avançados
+
+Em **Resolução de entrada SVG**, ajuste o DPI e a escala antes de escolher arquivos. A rasterização usa a referência de 96 DPI do navegador. Um SVG de 1 polegada a 150 DPI e 200% gera 300 px. O importador rejeita scripts, HTML embutido e declarações externas. Para manter caminhos vetoriais, use o otimizador de SVG nas ferramentas de desenvolvedor.
+
+O leitor PSD aceita 8 bits por canal e compõe camadas rasterizadas visíveis. Para máscaras, efeitos, ajustes e modos de mesclagem incompatíveis com Canvas, usa a imagem composta salva no arquivo. Salve com compatibilidade maximizada nesses casos. O leitor de DDS abre a superfície principal de texturas DXT1 ou DXT5.
+
+Os controles aparecem conforme o formato selecionado. **JPEG avançado** oferece saída sequencial ou progressiva. MozJPEG codifica o modo automático, 4:4:4 e 4:2:0. A opção 4:2:2 usa jpeg-encoder em WebAssembly. PNG-8 e GIF aceitam paleta de 2 a 256 cores e intensidade do dithering. CUR limita o ponto ativo à imagem exportada. TIFF oferece LZW, Deflate e dados sem compressão. BMP e TGA aceitam 24 ou 32 bits. DDS exporta uma superfície sem mipmaps. SVG oferece vetorização colorida ou por limiar.
+
+Para um documento multipágina, selecione PDF, configure a margem em pontos e processe o lote. Clique em **Juntar páginas do lote em um PDF**. A ordem segue o lote e o alvo de tamanho se aplica a cada saída individual.
+
+Execute `python tests/browser_formats.py` para verificar os arquivos exportados com Chromium e Pillow, inclusive reimportação de DDS, TIFF gerado externamente, composição de PSD e rasterização SVG. A amostra `tests/fixtures/layers.psd` contém fundo azul, metade esquerda vermelha e uma camada verde oculta.

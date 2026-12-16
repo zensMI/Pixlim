@@ -1,3 +1,4 @@
+import { bindCodecSettings, codecSettings, showCodecSettings } from './ui/codec-settings.js';
 import { createSessionCache } from './core/session-cache.js';
 import { bindAdaptive } from './ui/adaptive.js';
 import { bindLayout } from './ui/layout.js';
@@ -162,6 +163,7 @@ function getSelectedItem() {
 function readOptions(item) {
   let requestedFormat = els.outputFormat.value;
   if (requestedFormat === 'original') {
+    if (['image/svg+xml','image/vnd.adobe.photoshop'].includes(item.mimeType)) requestedFormat = 'image/png';
     if (item.mimeType === 'image/gif') requestedFormat = 'gif';
     if (VIDEO_INPUT_TYPES.has(item.mimeType)) requestedFormat = 'webp-animation';
   }
@@ -169,7 +171,7 @@ function readOptions(item) {
   const steps = [];
   if (els.cropRatio.value) steps.push({ op: 'cropToAspectRatio', ratio: els.cropRatio.value });
   if (els.imageEffect.value) steps.push({ op: els.imageEffect.value });
-  const edits = { rotation, steps, effort: Number(els.effort.value) };
+  const edits = { rotation, steps, codecOptions: codecSettings(requestedFormat), effort: Number(els.effort.value) };
   const backgroundColor = els.jpegBgColor.value || '#ffffff';
 
   if (state.mode === 'preset') {
@@ -251,6 +253,7 @@ function updateModeUI(mode) {
 
 function updateJpegBgVisibility() {
   const fmt = els.outputFormat.value;
+  showCodecSettings(state.mode === 'preset' ? '' : fmt);
   const item = getSelectedItem();
   const isJpeg = fmt === 'image/jpeg' || fmt === 'mozjpeg' || (fmt === 'original' && item?.mimeType === 'image/jpeg');
   els.jpegBgField.hidden = state.mode === 'preset' || !isJpeg;
@@ -386,7 +389,10 @@ function openBatchItem(id) {
 function prepareItemPreview(item) {
   if (item.previewReady) return Promise.resolve();
   item.previewPromise ??= (async () => {
-    if (VIDEO_INPUT_TYPES.has(item.mimeType)) {
+    if (item.svgImport) {
+      const { rasterizeSvg } = await import('./ui/svg-import.js');
+      Object.assign(item, await rasterizeSvg(item.file,item.svgImport));
+    } else if (VIDEO_INPUT_TYPES.has(item.mimeType)) {
       const { captureVideoPoster } = await import('./ui/video-input.js');
       const info = await captureVideoPoster(item.file);
       Object.assign(item, { width: info.width, height: info.height, originalPreview: info.preview });
@@ -449,6 +455,10 @@ async function executeUncached(item, mode, options, signal) {
     }
     return runCompressionFile(new File([item.originalPreview], 'quadro.png', { type: 'image/png' }),
       mode, { ...options, originalType: 'image/png' }, signal);
+  }
+  if (item.svgImport) {
+    await prepareItemPreview(item);
+    return runCompressionFile(item.originalPreview,mode,{ ...options, originalType: 'image/png' },signal);
   }
   return runCompressionFile(item.file, mode, options, signal);
 }
@@ -720,6 +730,14 @@ async function handleIncomingFiles(files, append = document.getElementById('appe
   const valid = [];
   for (const entry of files) {
     const file = entry.file || entry;
+    if ((file.type === 'image/svg+xml' || /\.svg$/i.test(file.name)) && file.size <= 50*1024*1024) {
+      const item = makeBatchItem(file,'image/svg+xml',entry.relativePath,entry.watchKey);
+      item.originalPreview = null;
+      item.svgImport = { dpi: Number(document.getElementById('svg-dpi').value),
+        scale: Math.max(1,Math.min(1600,Number(document.getElementById('svg-scale').value) || 100)) };
+      valid.push(item);
+      continue;
+    }
     const check = validateImageFile(file);
     if (check.valid) valid.push(makeBatchItem(file, check.mimeType, entry.relativePath, entry.watchKey));
     else if (files.length === 1) showToast(check.error, 'error');
@@ -1013,6 +1031,7 @@ for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPri
   input.addEventListener('change', scheduleAutoRecompress);
 }
 const { read: readEffects, updateColor } = bindEffects(scheduleAutoRecompress, getSelectedItem);
+bindCodecSettings(() => state.items,scheduleAutoRecompress);
 const resultCache = createSessionCache();
 const adaptiveEditor = bindAdaptive(getSelectedItem, () => {
   updateJpegBgVisibility();

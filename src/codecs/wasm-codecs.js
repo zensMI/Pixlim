@@ -35,12 +35,15 @@ const loadJxlDecoder = lazyFactory('jxl/codec/dec/jxl_dec');
 
 export const mozjpeg = {
   async encode({ data, width, height }, opts) {
+    if (opts.chroma === '422') return (await import('./raster-wasm.js')).encode422({ data,width,height },opts);
     const [{ defaultOptions }, encoder] = await Promise.all([
       import('../../public/codecs/mozjpeg/meta.js'),
       loadMozEncoder()
     ]);
     const { quality = 82, progressive = true } = opts;
-    return encoder.encode(data, width, height, { ...defaultOptions, quality, progressive });
+    const sampling = ['444','420'].includes(opts.chroma)
+      ? { auto_subsample: false, chroma_subsample: opts.chroma === '444' ? 1 : 2 } : {};
+    return encoder.encode(data, width, height, { ...defaultOptions, quality, progressive, ...sampling });
   }
 };
 

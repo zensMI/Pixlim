@@ -8,7 +8,7 @@ import { calcSize, DEFAULT_MAX_DIMENSION } from './resizer.js';
 import { ANIMATION_OUTPUTS, EXTENDED_CODEC_FORMATS, LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
 
 export const ADDITIONAL_OUTPUTS = EXTENDED_CODEC_FORMATS.filter(
-  ({ wasm, id }) => (!wasm || ['tiff', 'mozjpeg', 'jxl', 'avif-wasm', 'avif-lossless', 'webp-lossless'].includes(id)) && id !== 'png32'
+  ({ wasm, id, decodeOnly }) => !decodeOnly && (!wasm || ['tiff', 'mozjpeg', 'jxl', 'avif-wasm', 'avif-lossless', 'webp-lossless'].includes(id)) && id !== 'png32'
 );
 
 export async function processImage(bitmap, mode, options) {

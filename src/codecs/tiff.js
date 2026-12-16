@@ -1,3 +1,4 @@
+import { encodeLZW, decodeLZW } from './tiff-lzw.js';
 import { checkedPixelCount } from './raster-limits.js';
 
 /**
@@ -11,7 +12,7 @@ import { zlibCompress, zlibDecompress } from './png8.js';
 /**
  * Encode RGBA image data into a TIFF 6.0 file (uncompressed or Deflate/Adobe-Deflate).
  * @param {{ width: number, height: number, data: Uint8Array | Uint8ClampedArray }} image
- * @param {{ compression?: 'none' | 'deflate', includeAlpha?: boolean, dpi?: number }} [options]
+ * @param {{ compression?: 'none' | 'lzw' | 'deflate', includeAlpha?: boolean, dpi?: number }} [options]
  * @returns {Promise<Uint8Array>}
  */
 export async function encodeTIFF(
@@ -35,9 +36,9 @@ export async function encodeTIFF(
     }
   }
 
-  // Compression tag: 1 = None, 8 = Adobe Deflate (zlib)
-  const compCode = compression === 'deflate' ? 8 : 1;
-  const stripBytes = compCode === 8 ? await zlibCompress(rawPixels) : rawPixels;
+  // Compression tag: 1 = None, 5 = LZW, 8 = Adobe Deflate (zlib)
+  const compCode = compression === 'deflate' ? 8 : compression === 'lzw' ? 5 : 1;
+  const stripBytes = compCode === 8 ? await zlibCompress(rawPixels) : compCode === 5 ? encodeLZW(rawPixels) : rawPixels;
 
   // Layout (Little-Endian 'II' * 42):
   // 0..7: Header (8 bytes)
@@ -187,6 +188,9 @@ export async function decodeTIFF(bytes) {
     const rawStrip = bytes.subarray(stripOffsets[i], stripOffsets[i] + stripCounts[i]);
     if (compression === 1) {
       stripChunks.push(rawStrip);
+    } else if (compression === 5) {
+      const rows = Math.min(tagMap.get(278)?.[0] || height,height);
+      stripChunks.push(decodeLZW(rawStrip, Math.min(rows*width*samples,expectedBytes-totalRaw)));
     } else if (compression === 8 || compression === 32946) {
       stripChunks.push(await zlibDecompress(rawStrip, expectedBytes - totalRaw));
     } else {
@@ -204,6 +208,13 @@ export async function decodeTIFF(bytes) {
     off += c.length;
   }
 
+  const predictor = tagMap.get(317)?.[0] ?? 1;
+  if (predictor === 2) {
+    const stride = width * samples;
+    for (let y = 0; y < height; y++) {
+      for (let i = y*stride + samples; i < (y+1)*stride; i++) rawPixels[i] += rawPixels[i-samples];
+    }
+  } else if (predictor !== 1) throw new Error('Preditor TIFF incompatível.');
   const data = new Uint8ClampedArray(totalPixels * 4);
   if (samples === 4) {
     data.set(rawPixels.subarray(0, totalPixels * 4));

@@ -1,0 +1,17 @@
+[package]
+name = "pixlim-raster"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+jpeg-encoder = "0.6"
+texpresso = "2.0"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+panic = "abort"

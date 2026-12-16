@@ -74,6 +74,8 @@ export async function decodeImage(file) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     let pixels;
     switch (local.id) {
+      case 'psd': pixels = await (await import('../codecs/psd.js')).decodePSD(bytes); break;
+      case 'dds': pixels = await codecs.decodeWithCodec(bytes,'dds'); break;
       case 'jxl':
       case 'libheif': pixels = await codecs.codecRegistry.decode(local.id, bytes); break;
       case 'qoi': pixels = codecs.decodeQOI(bytes); break;
