@@ -34,3 +34,10 @@ empacote com esbuild 0.28.2 usando --format=esm --bundle --minify.
 Substitua a URL padrão do jsDelivr pela expressão new URL(a,import.meta.url).href
 na função locateFile do pacote minificado. A auditoria também configura
 explicitamente o caminho local do WASM. As licenças acompanham os arquivos.
+
+### Detecção de rostos
+
+O módulo jsfeat/face.js reúne build/jsfeat-min.js e cascades/frontalface.js
+do pacote jsfeat 0.0.8 (MIT). Substituímos a publicação global final da
+biblioteca por uma exportação ESM após carregar o classificador de Haar.
+A atribuição do classificador está no arquivo, junto ao código original.

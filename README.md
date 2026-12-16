@@ -252,3 +252,16 @@ idioma. Ao remover o último, o Pixlim também apaga o motor do cache de OCR.
 A extração ocorre em um worker no dispositivo, inclusive após recarregar
 offline. Revise o resultado antes de copiar. A leitura usa a prévia original,
 que pode ter resolução reduzida em formatos convertidos para visualização.
+
+### Enquadramento e rostos
+
+Escolha uma proporção e selecione Assunto principal ou Priorizar rostos
+frontais. Na proporção livre, o modo automático começa em 1:1. Você pode
+ajustar a caixa à mão para voltar ao modo manual. Sem rostos detectados,
+o Pixlim estima o assunto pelo contraste, pelas bordas e pela cor.
+
+A pixelização é independente do recorte. Para processar várias fotos, use
+Aplicar enquadramento e privacidade ao lote e depois Comprimir Lote. O
+Pixlim refaz a detecção por imagem em uma amostra de até 600 px. Confira
+cada resultado antes de compartilhar. Rostos pequenos, inclinados ou de
+perfil podem passar despercebidos. A pixelização não garante anonimato.

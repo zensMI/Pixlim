@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v44';
+const CACHE_NAME = 'pixlim-v45';
 const ASSETS = [
   './',
   './index.html',
@@ -87,6 +87,8 @@ const ASSETS = [
   './src/ui/stamp-editor.js',
   './src/ui/annotations.js',
   './src/ai/vision.js',
+  './src/ai/framing.js',
+  './public/codecs/jsfeat/face.js',
   './src/ai/runtime.js',
   './src/analysis/color.js',
   './src/analysis/metadata.js',
@@ -155,7 +157,7 @@ self.addEventListener('fetch', (event) => {
       await cache.match(event.request) || fetch(event.request)));
     return;
   }
-  const cacheOnDemand = path.startsWith(vendorPath) && !['hqx/','raster/','psd/','zxing/'].some(dir => path.startsWith(vendorPath + dir));
+  const cacheOnDemand = path.startsWith(vendorPath) && !['hqx/','raster/','psd/','zxing/','jsfeat/'].some(dir => path.startsWith(vendorPath + dir));
   event.respondWith((async () => {
     const cache = await caches.open(cacheOnDemand ? 'pixlim-codec-assets-v1' : CACHE_NAME);
     const cached = await cache.match(event.request, { ignoreSearch: event.request.mode === 'navigate' });

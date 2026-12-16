@@ -1,3 +1,4 @@
+import { pixelate } from './filters.js';
 import { clamp, createImageData, luminance, sampleBilinear } from './image-data.js';
 import { addPadding, autoTrim, crop, flip, lensDistortion, perspectiveTransform, rotate, rotate90, skew } from './geometry.js';
 
@@ -56,6 +57,15 @@ export function quadSize(points, w, h) {
 
 export function frameImage(image, p) {
   let img = image;
+  if (p.privacy) {
+    for (const face of p.faces ?? []) {
+      const width = face.width * img.width, height = face.height * img.height;
+      img = pixelate(img, {
+        x: face.x * img.width - width * .15, y: face.y * img.height - height * .25,
+        width: width * 1.3, height: height * 1.4, blockSize: Math.max(3, width / 6)
+      });
+    }
+  }
   if (p.points) {
     if (!validQuad(p.points)) throw new Error('Os cantos da perspectiva não podem se cruzar.');
     const { corners, width, height } = quadSize(p.points, img.width, img.height);

@@ -1,3 +1,4 @@
+import { focusBox, frontalFaces } from '../ai/framing.js';
 import { cubeFace, cubeFaces, detectDocument, frameImage, quadSize, validQuad } from '../pipeline/framing.js';
 import { createZipBlob } from '../core/zip.js';
 import { downloadBlob } from '../utils/download.js';
@@ -8,7 +9,7 @@ const el = key => document.getElementById('frame-' + key);
 const full = () => ({ x: 0, y: 0, width: 1, height: 1 });
 const corners = ({ x, y, width, height }) => [[x,y],[x+width,y],[x+width,y+height],[x,y+height]];
 const initial = () => ({
-  box: full(), points: null, turn: 0, ratio: '', shape: 'rect', trim: '', tolerance: 12,
+  focus: '', privacy: false, box: full(), points: null, turn: 0, ratio: '', shape: 'rect', trim: '', tolerance: 12,
   horizontal: false, vertical: false, invert: false, autoCrop: true, angle: 0, k1: 0, skewX: 0, skewY: 0
 });
 const clamp = n => Math.min(1, Math.max(0, n));
@@ -17,7 +18,7 @@ const key = 'pixlim.framing.v1';
 export function bindFraming(items, change) {
   const panel = el('panel'), canvas = el('source'), result = el('result');
   const histories = new WeakMap();
-  const fields = ['ratio','shape','trim','tolerance','horizontal','vertical','invert','autoCrop','angle','k1','skewX','skewY'];
+  const fields = ['focus','privacy','ratio','shape','trim','tolerance','horizontal','vertical','invert','autoCrop','angle','k1','skewX','skewY'];
   const axes = Object.keys(full());
   let active, image, w, h, drag, revision = 0, pending, presets = new Map();
   let config = initial();
@@ -41,7 +42,8 @@ export function bindFraming(items, change) {
   function sync() {
     if (!active) return;
     const log = history(active);
-    config = structuredClone(log.current);
+    config = { ...initial(), ...structuredClone(log.current) };
+    if (config.focus && image) refocus();
     for (const k of fields) {
       const input = el(k);
       if (input.type === 'checkbox') input.checked = config[k];
@@ -50,7 +52,7 @@ export function bindFraming(items, change) {
     el('mode').value = config.points ? 'perspective' : 'crop';
     el('undo').disabled = !log.past.length;
     el('redo').disabled = !log.future.length;
-    for (const k of ['ratio','shape','invert', ...axes]) el(k).disabled = !!config.points;
+    for (const k of ['ratio','shape','focus','invert', ...axes]) el(k).disabled = !!config.points;
     draw();
   }
   function commit() {
@@ -115,7 +117,20 @@ export function bindFraming(items, change) {
       input.value = +((box[k] * unit(k)).toFixed(el('percent').checked ? 4 : 0));
     }
     try {
-      const out = frameImage(image, config);
+      const faces = config.privacy || config.focus === 'face' ? frontalFaces(image) : [];
+      const notes = [];
+      if (config.focus === 'face' || config.privacy) {
+        notes.push('Rostos frontais detectados na prévia · ' + faces.length + '.');
+        if (config.focus === 'face' && !faces.length) notes.push('Recorte pelo assunto principal.');
+        if (config.focus === 'face' && focusBox(image,w,h,config.ratio,'face').overflow)
+          notes.push('A proporção pode cortar rostos. Ajuste o recorte.');
+        if (config.privacy) {
+          notes.push('A detecção pode falhar. Confira cada saída antes de compartilhar.');
+          if (items().length > 1) notes.push('Aplique ao lote e clique em Comprimir Lote para atualizar os arquivos.');
+        }
+      }
+      el('detections').textContent = notes.join(' ');
+      const out = frameImage(image, { ...config, faces });
       result.width = out.width;
       result.height = out.height;
       result.getContext('2d').putImageData(out, 0, 0);
@@ -153,6 +168,7 @@ export function bindFraming(items, change) {
       canvas.width = Math.max(1, Math.round(w * scale));
       canvas.height = Math.max(1, Math.round(h * scale));
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
       image = ctx.getImageData(0, 0, canvas.width, canvas.height);
       sync();
@@ -164,17 +180,23 @@ export function bindFraming(items, change) {
     const [a,b] = config.ratio.split(':').map(Number);
     return a*h/(b*w);
   }
+  function refocus() {
+    if (!config.ratio) config.ratio = '1:1';
+    config.box = focusBox(image, w, h, config.ratio, config.focus).box;
+  }
   function fit() {
     const r = ratio();
     const width = r ? Math.min(1,r) : 1, height = r ? Math.min(1,1/r) : 1;
     config.box = { x: (1-width)/2, y: (1-height)/2, width, height };
   }
   el('mode').onchange = () => {
+    config.focus = '';
     config.points = el('mode').value === 'perspective' ? corners(config.box) : null;
     commit();
   };
   el('passport').onclick = () => {
     config.points = null;
+    config.focus = '';
     config.ratio = '3:4';
     el('guide').value = 'portrait';
     fit();
@@ -183,17 +205,23 @@ export function bindFraming(items, change) {
   el('guide').onchange = el('percent').onchange = draw;
   el('detect').onclick = () => {
     if (!image) return;
-    try { config.points = detectDocument(image); commit(); }
+    try { config.points = detectDocument(image); config.focus = ''; commit(); }
     catch (error) { status(error.message); }
   };
   for (const k of fields) el(k).onchange = () => {
     const input = el(k);
     if (!input.reportValidity()) return;
     config[k] = input.type === 'checkbox' ? input.checked : input.type === 'number' ? input.valueAsNumber || 0 : input.value;
-    if (k === 'ratio') fit();
+    if (k === 'ratio' && !config.ratio) config.focus = '';
+    if (k === 'focus' && config.focus) config.invert = false;
+    if (k === 'ratio' || k === 'focus') {
+      if (config.focus && image) refocus();
+      else if (k === 'ratio') fit();
+    }
     commit();
   };
   for (const k of axes) el(k).onchange = () => {
+    config.focus = '';
     const b = config.box, r = ratio();
     const v = clamp(Number(el(k).value) / unit(k));
     if (k === 'x' || k === 'y') {
@@ -248,6 +276,7 @@ export function bindFraming(items, change) {
   canvas.onpointermove = e => {
     if (!drag || !e.isPrimary) return;
     const [x,y] = coords(e);
+    config.focus = '';
     const { ax,ay,index,moving,box } = drag;
     if (config.points) {
       const next = config.points.slice();

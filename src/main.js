@@ -646,6 +646,10 @@ async function compressAll({ items = state.items } = {}) {
         item.dateShift = policy.hours;
         const cap = opts.preset?.maxBytes ?? opts.targetBytes;
         first.targetMissed = first.format !== 'application/zip' && Boolean(cap && first.blob.size > cap);
+        if (framing.read(item)[0]?.privacy && !frameSteps[0]?.privacy) {
+          throw new Error('Pixelização ativada durante o processamento. Comprima novamente.');
+        }
+        item.facePrivacy = Boolean(frameSteps[0]?.privacy);
         commitItemOutputs(item, outputs);
         if (first.fallbackUsed) showToast('AVIF indisponível. A saída foi convertida para WebP.', 'warning');
         if (!privateMode) historyWrites.push(saveHistoryEntry({
@@ -1039,7 +1043,25 @@ const adaptiveEditor = bindAdaptive(getSelectedItem, () => {
   scheduleAutoRecompress();
 }, resultCache);
 const layoutEditor = bindLayout(getSelectedItem, () => state.items, scheduleAutoRecompress);
-const framing = bindFraming(() => state.items, scheduleAutoRecompress);
+const framing = bindFraming(() => state.items, () => {
+  let invalidated = false;
+  for (const item of state.items) {
+    if (!item.outputBlob || item.facePrivacy || !framing.read(item)[0]?.privacy) continue;
+    if (item.outputUrl) releaseSessionUrl(item.outputUrl);
+    if (item.thumbnailUrl) releaseSessionUrl(item.thumbnailUrl);
+    Object.assign(item, {
+      status: 'pending', outputBlob: null, outputPreview: null, outputs: [],
+      outputUrl: null, thumbnailUrl: null, error: null
+    });
+    invalidated = true;
+  }
+  if (invalidated) {
+    clearArchiveParts();
+    renderSelectedItem();
+    renderBatchGrid();
+  }
+  scheduleAutoRecompress();
+});
 const restoration = bindRestoration(scheduleAutoRecompress);
 const cutoutEditor = bindCutoutEditor({
   getItems: () => state.items,

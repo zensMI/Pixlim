@@ -152,10 +152,19 @@ async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps
   let source;
   const operations = [];
   if (steps[0]?.op === 'frameImage') {
-    const [frame, ...rest] = steps;
+    const [originalFrame, ...rest] = steps;
+    const frame = { ...originalFrame };
+    if (frame.focus || frame.privacy) {
+      const { focusBox, frontalFaces } = await import('../ai/framing.js');
+      const sample = renderImage(bitmap, 600, 600);
+      const image = sample.getContext('2d').getImageData(0, 0, sample.width, sample.height);
+      if (frame.focus) frame.box = focusBox(image, bitmap.width, bitmap.height, frame.ratio || '1:1', frame.focus).box;
+      if (frame.privacy) frame.faces = frontalFaces(image);
+    }
     steps = rest;
     const { box, invert } = frame;
-    if (box && !invert) {
+    const maskOnly = box && !invert && !frame.faces?.length;
+    if (maskOnly) {
       const x = Math.min(bitmap.width - 1, Math.round(box.x * bitmap.width));
       const y = Math.min(bitmap.height - 1, Math.round(box.y * bitmap.height));
       const width = Math.max(1, Math.min(bitmap.width - x, Math.round(box.width * bitmap.width)));
@@ -163,7 +172,6 @@ async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps
       source = createCanvas(width, height);
       source.getContext('2d').drawImage(bitmap, x, y, width, height, 0, 0, width, height);
     } else source = renderImage(bitmap, bitmap.width, bitmap.height);
-    const maskOnly = box && !invert;
     if (!maskOnly || frame.shape !== 'rect' || frame.trim || frame.horizontal || frame.vertical ||
         frame.turn || frame.angle || frame.skewX || frame.skewY || frame.k1) {
       operations.push({ ...frame, box: maskOnly ? { x: 0, y: 0, width: 1, height: 1 } : box });

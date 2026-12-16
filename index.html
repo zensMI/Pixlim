@@ -271,9 +271,17 @@
               <label>Máscara<select class="select" id="frame-shape"><option value="rect">Retângulo</option><option value="oval">Círculo ou oval</option><option value="star">Estrela</option><option value="hexagon">Hexágono</option><option value="squircle">Quadrado arredondado</option></select></label>
               <label><input type="checkbox" id="frame-snap" checked> Atrair às bordas</label>
               <label><input type="checkbox" id="frame-invert" > Apagar o interior</label>
+              <label>Enquadramento automático
+                <select class="select" id="frame-focus">
+                  <option value="">Manual</option><option value="subject">Assunto principal</option>
+                  <option value="face">Priorizar rostos frontais</option>
+                </select>
+              </label>
+              <label><input type="checkbox" id="frame-privacy"> Pixelizar rostos detectados</label>
               <button type="button" class="chip-btn" id="frame-passport">Foto 3×4</button>
               <button type="button" class="chip-btn" id="frame-detect">Detectar documento</button>
               </div><div class="frame-stage"><canvas id="frame-source" aria-label="Área de recorte"></canvas><canvas id="frame-result" aria-label="Prévia da geometria"></canvas></div>
+              <p id="frame-detections" class="stat-sub" role="status"></p>
               <p class="stat-sub" role="status" id="frame-status"></p><div class="field-row batch-tools">
               <label>X<input class="input" type="number" min="0" max="100000" step="1" value="0" id="frame-x"></label>
               <label>Y<input class="input" type="number" min="0" max="100000" step="1" value="0" id="frame-y"></label>
@@ -295,7 +303,7 @@
               <button type="button" class="chip-btn" id="frame-undo">Desfazer</button>
               <button type="button" class="chip-btn" id="frame-redo">Refazer</button>
               <button type="button" class="chip-btn" id="frame-reset">Redefinir</button>
-              <button type="button" class="chip-btn" id="frame-batch">Copiar proporções para o lote</button>
+              <button type="button" class="chip-btn" id="frame-batch">Aplicar enquadramento e privacidade ao lote</button>
               <label>Nome do recorte<input class="input" id="frame-name" maxlength="64"></label>
               <button type="button" class="chip-btn" id="frame-save">Salvar ou substituir</button>
               <label>Recortes locais<select class="select" id="frame-saved"></select></label>
