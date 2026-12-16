@@ -608,3 +608,19 @@ it('locates the region with greatest mean color error and ignores identical imag
     x: 12.5 / 16, y: 2.5 / 16, mean: 120
   });
 });
+
+it('reports provenance separately from generation prompts and reads ICC header spaces', () => {
+  const enc = new TextEncoder();
+  const icc = new Uint8Array(128);
+  icc.set(enc.encode('RGB XYZ '), 16);
+  icc.set(enc.encode('acsp'), 36);
+  const jpeg = Uint8Array.from([
+    255, 216, 255, 235, 0, 6, ...enc.encode('c2pa'),
+    255, 226, 0, 144, ...enc.encode('ICC_PROFILE\0'), 1, 1, ...icc, 255, 217
+  ]);
+  const meta = readMetadata(jpeg);
+  assert.equal(meta.hasC2PA, true);
+  assert.equal(meta.privacyRisk.hasAiPrompt, false);
+  assert.equal(meta.icc.colorSpace, 'RGB');
+  assert.equal(meta.icc.connectionSpace, 'XYZ');
+});

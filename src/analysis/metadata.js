@@ -288,6 +288,12 @@ function parseTiffExif(bytes, tiffStart) {
   return { exif, gps, hasThumbnail };
 }
 
+function profileInfo(bytes) {
+  const text = (start) => textDecoder.decode(bytes.subarray(start, start + 4)).trim();
+  if (bytes.length < 128 || text(36) !== 'acsp') return {};
+  return { colorSpace: text(16), connectionSpace: text(20) };
+}
+
 function parseXmpXml(xml) {
   const xmp = {};
   const extractTag = (regex, key) => {
@@ -299,6 +305,10 @@ function parseXmpXml(xml) {
   extractTag(/<dc:description>[\s\S]*?<rdf:li[^>]*>([^<]+)<\/rdf:li>/i, 'Description');
   extractTag(/<dc:rights>[\s\S]*?<rdf:li[^>]*>([^<]+)<\/rdf:li>/i, 'Rights');
   extractTag(/<xmp:Rating>([^<]+)<\/xmp:Rating>/i, 'Rating');
+  for (const key of ['GPSLatitude', 'GPSLongitude', 'BodySerialNumber', 'LensSerialNumber', 'SerialNumber', 'DigitalSourceType']) {
+    const match = xml.match(new RegExp(':' + key + '(?:="([^"]+)"|>([^<]+)<)', 'i'));
+    if (match) xmp[key] = match[1] || match[2];
+  }
   if (/GDepth:|DepthMap/i.test(xml)) {
     xmp.hasDepthMap = true;
   }
@@ -536,7 +546,9 @@ export function readMetadata(input) {
         if (segEnd - segStart > iccHeader.length) {
           const candidate = textDecoder.decode(bytes.subarray(segStart, segStart + iccHeader.length));
           if (candidate === iccHeader) {
-            icc = { name: 'ICC Profile', bytes: (icc?.bytes ?? 0) + (segEnd - segStart - 14) };
+            const first = bytes[segStart + 12] === 1;
+            icc = { ...icc, name: 'ICC Profile', bytes: (icc?.bytes ?? 0) + Math.max(0, segEnd - segStart - 14) };
+            if (first) Object.assign(icc, profileInfo(bytes.subarray(segStart + 14, segEnd)));
           }
         }
       } else if (marker === 0xffeb) {
@@ -586,7 +598,7 @@ export function readMetadata(input) {
       } else if (fourcc === 'XMP ') {
         xmp = parseXmpXml(textDecoder.decode(bytes.subarray(dataStart, dataEnd)));
       } else if (fourcc === 'ICCP') {
-        icc = { name: 'ICC Profile', bytes: chunkSize };
+        icc = { name: 'ICC Profile', bytes: chunkSize, ...profileInfo(bytes.subarray(dataStart, dataEnd)) };
       }
       offset = dataEnd + (chunkSize % 2);
     }
@@ -594,9 +606,9 @@ export function readMetadata(input) {
 
   if (xmp?.hasC2PA) hasC2PA = true;
 
-  const hasGPS = gps !== null;
-  const hasSerialNumber = Boolean(exif.BodySerialNumber || exif.LensSerialNumber);
-  const hasAiPrompt = aiPrompt !== null || hasC2PA;
+  const hasGPS = Boolean(gps || xmp?.GPSLatitude || xmp?.GPSLongitude);
+  const hasSerialNumber = Boolean(exif.BodySerialNumber || exif.LensSerialNumber || xmp?.SerialNumber || xmp?.BodySerialNumber || xmp?.LensSerialNumber);
+  const hasAiPrompt = aiPrompt !== null;
   const hasXmp = xmp !== null;
   const hasIptc = Object.keys(iptc).length > 0;
 
@@ -618,6 +630,7 @@ export function readMetadata(input) {
     aiPrompt,
     textChunks,
     hasThumbnail,
+    hasC2PA,
     privacyRisk: {
       hasGPS,
       hasSerialNumber,

@@ -1,3 +1,4 @@
+import { readMetadata } from '../analysis/metadata.js';
 import { filterBatchItems, sortBatchItems } from '../batch/workflow-runner.js';
 import { calcSavingsPercent, formatBytes } from '../utils/format-bytes.js';
 
@@ -16,6 +17,36 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
   const previous = panel.querySelector('#batch-previous');
   const next = panel.querySelector('#batch-next');
   const pageLabel = panel.querySelector('#batch-page-label');
+  const gpsFilter = panel.querySelector('#batch-gps-filter');
+  const gpsStatus = panel.querySelector('#batch-gps-status');
+  const locations = new WeakMap();
+  let scanning = false;
+
+  async function scanLocations() {
+    if (scanning || !gpsFilter.value) return;
+    scanning = true;
+    let changed = false;
+    try {
+      for (const item of getItems()) {
+        if (!gpsFilter.value || !getItems().includes(item)) break;
+        if (locations.has(item.file)) continue;
+        gpsStatus.textContent = 'Lendo localização…';
+        let result = 'unknown';
+        try {
+          const meta = readMetadata(await item.file.arrayBuffer());
+          if (meta.format !== 'unknown') result = meta.privacyRisk.hasGPS ? 'yes' : 'no';
+        } catch {
+          // Unreadable files stay separate from those with no GPS detected.
+        }
+        locations.set(item.file, result);
+        changed = true;
+      }
+    } finally {
+      scanning = false;
+      if (changed) render();
+    }
+  }
+
   const reviewFilter = panel.querySelector('#batch-review-filter');
   const mark = document.getElementById('review-mark');
   const nameLabel = document.getElementById('review-name');
@@ -89,6 +120,11 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
       format: format.value, status: filter.value,
       maxBytes: size.value ? Number(size.value) * 1024 : undefined
     });
+    if (gpsFilter.value) {
+      void scanLocations();
+      visibleItems = visibleItems.filter((item) => locations.get(item.file) === gpsFilter.value);
+      if (!scanning) gpsStatus.textContent = 'Campos lidos em JPEG, PNG e WebP';
+    } else gpsStatus.textContent = '';
     if (reviewFilter.value !== 'all') {
       visibleItems = visibleItems.filter((item) => (item.review || '') === reviewFilter.value);
     }
@@ -144,6 +180,7 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
       meta.textContent = item.outputBlob
         ? `${formatBytes(item.file.size)} → ${formatBytes(item.outputBlob.size)} · ${STATUS[item.status]}`
         : `${STATUS[item.status]} · ${formatBytes(item.file.size)}`;
+      if (locations.get(item.file) === 'yes') meta.textContent += ' · GPS';
       if (item.review) meta.textContent += ` · ${labels.get(item.review)}`;
       if (item.visualGroup) meta.textContent += ` · Grupo ${item.visualGroup}`;
       if (item.settings) meta.textContent += ' · Ajustes próprios';
@@ -164,7 +201,7 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
     }
   }
 
-  for (const input of [filter, format, sort, size, reviewFilter]) {
+  for (const input of [filter, format, sort, size, reviewFilter, gpsFilter]) {
     input.addEventListener('input', () => { page = 0; render(); });
   }
   previous.addEventListener('click', () => { page--; render(); });

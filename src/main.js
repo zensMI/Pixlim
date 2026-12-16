@@ -933,6 +933,7 @@ function removeBatchItems(items) {
     els.workspace.hidden = true;
     els.dropzone.classList.remove('is-compact');
     updateContext(null, null);
+    imageAnalysis.reset();
     comparisonTools.update(null);
   } else {
     openBatchItem(getSelectedItem().id);

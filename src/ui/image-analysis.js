@@ -1,12 +1,15 @@
+import { bindMetadataReport, inspectBlob } from './metadata-report.js';
 import { renderImage } from '../core/compressor.js';
 import { downloadBlob } from '../utils/download.js';
 
 export function bindImageAnalysis({ inspect, exportButton, summary, palette, getItem }) {
+  const report = bindMetadataReport();
   let metadataReport;
   let reportItem;
   let reportOutput;
 
   function reset() {
+    report.reset();
     reportItem = null;
     reportOutput = null;
     metadataReport = null;
@@ -19,6 +22,8 @@ export function bindImageAnalysis({ inspect, exportButton, summary, palette, get
   inspect.addEventListener('click', async () => {
     const item = getItem();
     if (!item?.outputBlob) return;
+    report.reset();
+    metadataReport = null;
     reportItem = item;
     reportOutput = item.outputBlob;
     inspect.disabled = true;
@@ -27,15 +32,16 @@ export function bindImageAnalysis({ inspect, exportButton, summary, palette, get
     palette.replaceChildren();
     const current = () => reportItem === item && getItem() === item && reportOutput === item.outputBlob;
     try {
-      const [{ computeSSIM, computePSNR }, { extractDominantPalette }, { readMetadata, computeSha256 }] =
-        await Promise.all([
-          import('../analysis/metrics.js'),
-          import('../analysis/color.js'),
-          import('../analysis/metadata.js')
-        ]);
-      const originalBytes = await item.file.arrayBuffer();
-      const metadata = readMetadata(originalBytes);
-      const hash = await computeSha256(originalBytes);
+      const metadata = await inspectBlob(item.file);
+      if (!current()) return;
+      const outputMetadata = await inspectBlob(reportOutput);
+      if (!current()) return;
+      metadataReport = { filename: item.file.name, ...metadata, output: outputMetadata };
+      report.display(metadataReport, item.file);
+      exportButton.disabled = false;
+      const [{ computeSSIM, computePSNR }, { extractDominantPalette }] = await Promise.all([
+        import('../analysis/metrics.js'), import('../analysis/color.js')
+      ]);
       const original = await samplePixels(item.originalPreview);
       const colors = extractDominantPalette(original);
       const metrics = [];
@@ -49,8 +55,7 @@ export function bindImageAnalysis({ inspect, exportButton, summary, palette, get
       }
 
       if (!current()) return;
-      metadataReport = { filename: item.file.name, sha256: hash, ...metadata };
-      const details = [metadata.gps ? 'GPS presente' : 'GPS ausente nos campos lidos'];
+      const details = [metadata.privacyRisk?.hasGPS ? 'GPS presente' : 'GPS não detectado nos campos lidos'];
       if (metadata.aiPrompt) details.push('Prompt de IA presente');
       summary.textContent = [...metrics, ...details].join(' · ');
       exportButton.disabled = false;
@@ -64,7 +69,7 @@ export function bindImageAnalysis({ inspect, exportButton, summary, palette, get
         palette.append(color);
       }
     } catch {
-      if (current()) summary.textContent = 'Falha ao analisar a imagem.';
+      if (current()) summary.textContent = metadataReport ? 'Métricas visuais indisponíveis.' : 'Falha ao analisar a imagem.';
     } finally {
       if (current()) inspect.disabled = false;
     }

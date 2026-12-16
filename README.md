@@ -103,3 +103,13 @@ Em **Comparar arquivos, formatos e diferenças**, selecione uma imagem B compat�
 **Ampliar maior diferença** alinha as prévias sobre fundo branco, com até 1536 px no lado maior, e destaca a região de maior diferença média RGB em uma grade de até 16 × 16 regiões. Recortes, rotações e mudanças de proporção também influenciam a medida. Clique no minimapa para deslocar a área ampliada.
 
 **Comparar quatro formatos** exibe o original e conversões independentes em WebP, AVIF e JPEG com qualidade de 82% e dimensão máxima de 2048 px. Para usar AVIF offline em navegadores sem codificador nativo, carregue o codec uma vez com conexão. O comparador sinaliza formatos indisponíveis e preserva a saída para download.
+
+### Inspecionar metadados e privacidade
+
+Em **Análise da imagem**, clique em **Analisar** para consultar os campos lidos do original e da saída, os dois hashes SHA-256 e a legenda fotográfica. A comparação mostra somente tags reconhecidas. A ausência de um campo no relatório não garante que o arquivo esteja livre de metadados. Os arquivos JSON e CSV podem incluir localização, número de série, texto e prompts.
+
+O filtro **Localização** lê os originais do lote em sequência. A inspeção cobre JPEG, PNG e WebP, com leitura parcial de EXIF, XMP, IPTC e ICC. O indicador C2PA registra um possível sinal de procedência e não verifica assinaturas ou autoria.
+
+Para PNG, **Baixar PNG sem campos de prompt** remove os blocos textuais com chaves reconhecidas de geração e preserva os demais dados do original. Essa cópia pode conter GPS e outras informações pessoais.
+
+Execute `python tests/browser_metadata.py` com Playwright e Chromium para testar localmente os alertas, o filtro, os relatórios, os hashes e a limpeza seletiva de PNG.
