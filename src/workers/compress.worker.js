@@ -4,6 +4,13 @@ self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'visual-audit') {
+      const { visualAudit, benchmarkFormats } = await import('../analysis/visual-audit.js');
+      const request = event.data.request;
+      const audit = request.benchmark ? await benchmarkFormats(request.source, request.matchQuality) : await visualAudit(request);
+      self.postMessage({ id, ok: true, ...audit });
+      return;
+    }
     if (event.data.action === 'fingerprint') {
       const { imageFingerprint } = await import('../batch/similarity.js');
       const fingerprint = await imageFingerprint(event.data.file);

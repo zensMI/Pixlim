@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v29';
+const CACHE_NAME = 'pixlim-v31';
 const ASSETS = [
   './',
   './index.html',
@@ -71,6 +71,9 @@ const ASSETS = [
   './src/analysis/metadata.js',
   './src/analysis/tag-editor.js',
   './src/analysis/metrics.js',
+  './src/analysis/visual-audit.js',
+  './src/ui/visual-audit.js',
+  './src/ui/pixel-inspector.js',
   './src/codecs/animation.js',
   './src/codecs/base64.js',
   './src/codecs/bmp.js',

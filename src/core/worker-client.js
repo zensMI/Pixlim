@@ -128,6 +128,13 @@ export async function runFingerprintJob(file) {
   return imageFingerprint(file);
 }
 
+export async function runVisualAudit(request, signal) {
+  signal.throwIfAborted();
+  if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'visual-audit', request }, [], signal);
+  const { visualAudit, benchmarkFormats } = await import('../analysis/visual-audit.js');
+  return request.benchmark ? benchmarkFormats(request.source, request.matchQuality) : visualAudit(request);
+}
+
 export async function runDeveloperJob(request) {
   if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'developer-export', request }, []);
   const { runExportJob } = await import('../devtools/export-jobs.js');

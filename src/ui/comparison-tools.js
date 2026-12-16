@@ -1,6 +1,6 @@
 import { createSessionUrl, releaseSessionUrl } from '../utils/session-urls.js';
 import { computeDiffHeatmap } from '../analysis/metrics.js';
-import { runCompressionFile } from '../core/worker-client.js';
+import { runVisualAudit } from '../core/worker-client.js';
 import { formatBytes } from '../utils/format-bytes.js';
 
 function pixels(image, width, height) {
@@ -18,6 +18,8 @@ export function bindComparisonTools(comparator) {
   const clear = field('clear');
   const diff = field('diff');
   const four = field('four');
+  const stats = field('stats');
+  const match = field('match');
   const heat = field('heat');
   const status = field('status');
   const results = field('results');
@@ -32,6 +34,8 @@ export function bindComparisonTools(comparator) {
     task.abort();
     task = new AbortController();
     heat.hidden = true;
+    stats.hidden = true;
+    stats.tBodies[0].replaceChildren();
     results.replaceChildren();
     for (const url of urls) releaseSessionUrl(url);
     urls.length = 0;
@@ -131,41 +135,43 @@ export function bindComparisonTools(comparator) {
     results.append(figure);
   }
 
+  match.onchange = resetResults;
   four.onclick = async () => {
     resetResults();
     const { signal } = task;
     four.disabled = true;
     quadrant(currentInput, 'Original · ' + formatBytes(item.file.size));
-    const unavailable = [];
+    const matchQuality = match.checked;
+    status.textContent = 'Testando WebP, AVIF e JPEG…';
     try {
-      for (const type of ['webp', 'avif', 'jpeg']) {
-        const label = type.toUpperCase();
-        status.textContent = 'Gerando ' + label + '…';
-        try {
-          const requestedFormat = 'image/' + type;
-          const result = await runCompressionFile(item.file, 'quality', {
-            requestedFormat, originalType: item.mimeType, quality: .82,
-            maxW: 2048, maxH: 2048, backgroundColor: '#ffffff'
-          }, signal);
-          if (signal.aborted) return;
-          if (result.blob.type !== requestedFormat) throw new Error('Formato indisponível');
-          const url = createSessionUrl(result.blob);
+      const { results: formats, target, width, height } = await runVisualAudit({
+        benchmark: true, source: item.originalPreview, matchQuality
+      }, signal);
+      if (signal.aborted) return;
+      for (const { label, blob, quality, ssim } of formats) {
+        const row = stats.tBodies[0].insertRow();
+        for (const value of [label, blob?.size ?? '—', blob ? quality + '%' : '—', ssim?.toFixed(4) ?? '—']) {
+          row.insertCell().textContent = value;
+        }
+        if (blob) {
+          const url = createSessionUrl(blob);
           urls.push(url);
-          const image = new Image();
-          image.src = url;
-          await image.decode();
-          if (signal.aborted) return;
-          quadrant(url, label + ' · ' + formatBytes(result.blob.size));
-        } catch {
-          if (signal.aborted) return;
-          unavailable.push(label);
+          quadrant(url, label + ' · ' + formatBytes(blob.size));
+        } else {
           const notice = document.createElement('figure');
           notice.textContent = label + ' indisponível';
           results.append(notice);
         }
       }
-      status.textContent = unavailable.length ? 'Conversão indisponível para ' + unavailable.join(', ') :
-        'Conversões limitadas a 2048 px no lado maior. A saída para download permanece igual.';
+      stats.hidden = false;
+      const valid = formats.filter((entry) => entry.blob).sort((a, b) => a.blob.size - b.blob.size);
+      const comparable = !matchQuality || (target != null && valid.every((entry) => entry.error <= .005));
+      const verdict = valid.length < 3 ? 'Comparação incompleta. Verifique os codecs disponíveis.' :
+        !comparable ? 'Não foi possível atingir o mesmo SSIM com tolerância de 0,005.' :
+        'Menor tamanho · ' + valid.filter((entry) => entry.blob.size === valid[0].blob.size).map((entry) => entry.label).join(' e ');
+      status.textContent = verdict + ' · SSIM em ' + width + ' × ' + height + ' px · conversões de até 2048 px.';
+    } catch {
+      if (!signal.aborted) status.textContent = 'Não foi possível testar esta prévia.';
     } finally {
       if (!signal.aborted) four.disabled = false;
     }

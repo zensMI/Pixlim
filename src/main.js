@@ -321,6 +321,20 @@ function renderBatchGrid() {
     (errors ? ` · ${errors} com erro` : '') + (oversized ? ` · ${oversized} acima do alvo` : '') +
     (done.length ? ` · ${formatBytes(originals)} → ${formatBytes(primaryBytes)}` : '');
   els.downloadZipBtn.disabled = state.isProcessing || state.exporting || !done.length;
+  const distribution = batchField('distribution');
+  const buckets = [0, 0, 0, 0, 0];
+  for (const item of done) {
+    const ratio = item.outputBlob.size / item.file.size;
+    buckets[ratio > 1 ? 0 : ratio > .75 ? 1 : ratio > .5 ? 2 : ratio > .25 ? 3 : 4]++;
+  }
+  distribution.replaceChildren(...['Aumentou', '0 a <25%', '25 a <50%', '50 a <75%', '75 a 100%'].map((label, i) => {
+    const row = document.createElement('label');
+    const bar = document.createElement('progress');
+    bar.max = done.length || 1;
+    bar.value = buckets[i];
+    row.append(label, bar, String(buckets[i]));
+    return row;
+  }));
   els.batchProgress.style.width = `${Math.round((done.length + errors) * 100 / state.items.length)}%`;
   batchField('pause').disabled = !state.runner;
   batchField('pause').textContent = state.runner?.state.paused ? 'Retomar' : 'Pausar';

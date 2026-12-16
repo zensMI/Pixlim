@@ -642,3 +642,10 @@ it('writes minimal capture tags without copying GPS, serial or stale orientation
   });
   assert.equal(shiftExifDate('2025:02:29 00:00:00', 2), undefined);
 });
+
+it('compares WCAG thresholds before rounding the displayed contrast', () => {
+  const contrast = checkWCAGContrast('#777773', '#ffffff');
+  assert.equal(contrast.ratio, 4.5);
+  assert.equal(contrast.aaNormal, false);
+  assert.equal(contrast.aaLarge, true);
+});

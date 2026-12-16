@@ -103,7 +103,12 @@
               <button type="button" class="chip-btn" id="comparison-diff">Ampliar maior diferença</button>
               <button type="button" class="chip-btn" id="comparison-four">Comparar quatro formatos</button>
             </div>
-            <small>A imagem B só muda o comparador. Os quatro quadrantes usam o original e três conversões com qualidade de 82%.</small>
+            <label class="checkbox-row"><input id="comparison-match" type="checkbox" /> Aproximar a qualidade visual dos três formatos pelo SSIM</label>
+            <small>A imagem B só muda o comparador. Por padrão, as três conversões usam qualidade de 82%. A comparação por SSIM usa fundo branco e toma o WebP a 82% como referência.</small>
+            <table id="comparison-stats" hidden>
+              <thead><tr><th>Formato</th><th>Bytes</th><th>Qualidade</th><th>SSIM</th></tr></thead>
+              <tbody></tbody>
+            </table>
             <p role="status" id="comparison-status" class="stat-sub"></p>
             <canvas id="comparison-heat" hidden></canvas>
             <div id="comparison-results"></div>
@@ -220,6 +225,76 @@
               <button id="inspect-image" class="btn btn-secondary" type="button" disabled>Analisar</button>
               <button id="export-metadata" class="btn btn-secondary" type="button" disabled>Baixar metadados JSON</button>
             </div>
+            <p id="visual-status" class="stat-sub" role="status"></p>
+            <section id="visual-audit" hidden>
+              <div class="field-row batch-tools">
+                <label>Histograma
+                  <select id="visual-channel" class="select">
+                    <option value="rgb">RGB</option><option value="luma">Luminância</option>
+                    <option value="r">Vermelho</option><option value="g">Verde</option><option value="b">Azul</option>
+                  </select>
+                </label>
+              </div>
+              <div class="visual-charts">
+                <figure><canvas id="visual-original" width="512" height="220"></canvas><figcaption>Original</figcaption></figure>
+                <figure><canvas id="visual-output" width="512" height="220"></canvas><figcaption>Saída</figcaption></figure>
+              </div>
+              <small>Frequência relativa em escala logarítmica. As medidas usam as prévias decodificadas.</small>
+              <details id="pixel-panel">
+                <summary>Inspecionar pixels, canais e contraste</summary>
+                <div class="field-row batch-tools">
+                  <label>Imagem
+                    <select class="select" id="pixel-source"><option value="0">Original</option><option value="1">Saída</option></select>
+                  </label>
+                  <label>Exibição
+                    <select class="select" id="pixel-mode">
+                      <option value="image">Imagem</option>
+                      <option value="r">Vermelho</option><option value="g">Verde</option>
+                      <option value="b">Azul</option><option value="a">Alfa</option>
+                      <option value="clip">Piscar extremos</option>
+                      <option value="5">Diferença ×5</option><option value="10">Diferença ×10</option>
+                    </select>
+                  </label>
+                  <label>Zoom
+                    <select class="select" id="pixel-zoom">
+                      <option value=".25">25%</option><option value=".5">50%</option><option value="1" selected>100%</option>
+                      <option value="2">200%</option><option value="4">400%</option><option value="8">800%</option>
+                    </select>
+                  </label>
+                  <label>Blocos
+                    <select class="select" id="pixel-block"><option value="0">Sem blocos</option><option value="8">8 × 8</option><option value="16">16 × 16</option></select>
+                  </label>
+                </div>
+                <small>Clique em dois pontos para medir distância, ângulo e contraste. As cores da lupa vêm da imagem selecionada. Extremos em rosa indicam branco puro e em azul, preto puro.</small>
+                <div id="pixel-view" tabindex="0" aria-label="Área de inspeção com rolagem">
+                  <div id="pixel-space"><canvas id="pixel-canvas"></canvas></div>
+                </div>
+                <div class="field-row batch-tools">
+                  <canvas width="136" height="136" id="pixel-lens" aria-label="Lupa de oito vezes"></canvas>
+                  <output id="pixel-info"></output>
+                </div>
+                <p id="pixel-measure" role="status"></p>
+                <button type="button" id="pixel-clear" class="chip-btn">Limpar pontos</button>
+              </details>
+              <p id="visual-scene"></p>
+              <p id="visual-alerts" role="status"></p>
+              <p id="visual-health"></p>
+              <div class="field-row batch-tools">
+                <label>Cores do original
+                  <select class="select" id="visual-count">
+                    <option>5</option><option selected>6</option><option>7</option><option>8</option><option>9</option><option>10</option>
+                  </select>
+                </label>
+                <button id="visual-css" class="chip-btn" type="button">Copiar CSS</button>
+                <button id="visual-json" class="chip-btn" type="button">Copiar JSON</button>
+                <span id="visual-copy-status" role="status"></span>
+              </div>
+              <div id="image-palette" class="image-palette" aria-label="Cores dominantes"></div>
+              <div class="field-row batch-tools">
+                <button id="visual-md" class="chip-btn" type="button">Auditoria Markdown</button>
+                <button id="visual-csv" class="chip-btn" type="button">Auditoria CSV</button>
+              </div>
+            </section>
             <div id="metadata-report" hidden>
               <p id="metadata-warning" role="alert"></p>
               <p id="metadata-caption"></p>
@@ -238,7 +313,7 @@
               <div id="metadata-table" tabindex="0" aria-label="Metadados do original e da saída"></div>
             </div>
             <p id="image-analysis-summary" class="stat-sub" role="status"></p>
-            <div id="image-palette" class="image-palette" aria-label="Cores dominantes"></div>
+
           </details>
         </section>
 
@@ -474,6 +549,11 @@
         <div class="progress-track">
           <div id="batch-progress" class="progress-fill"></div>
         </div>
+        <details class="batch-options">
+          <summary>Distribuição da economia no lote</summary>
+          <div id="batch-distribution"></div>
+          <small>Compara o original com a saída principal de cada imagem concluída.</small>
+        </details>
         <div class="field-row batch-tools">
           <label>Ordem
             <select id="batch-sort" class="select">

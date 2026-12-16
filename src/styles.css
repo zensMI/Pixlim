@@ -168,6 +168,7 @@ body {
 
 /* Comparator */
 .comparator-wrap {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -993,3 +994,24 @@ body {
 }
 #orientation-grid canvas { max-width: 100%; max-height: 145px; object-fit: contain; }
 #orientation-grid [aria-current] { border-color: var(--accent); color: var(--accent); }
+
+.visual-charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+  gap: .7rem;
+}
+.visual-charts figure { margin: 0; font-size: .8rem; }
+.visual-charts canvas { width: 100%; background: #101116; border-radius: .5rem; }
+#visual-audit { font-size: .875rem; }
+#visual-alerts { color: var(--warning); }
+#visual-audit .palette-color { font-size: .78rem; overflow-wrap: anywhere; }
+#visual-audit .palette-color > span { flex-shrink: 0; }
+
+#pixel-view { contain: size; height: 340px; overflow: auto; background: #212127; }
+#pixel-canvas { display: block; position: sticky; top: 0; left: 0; cursor: crosshair; }
+#pixel-lens { border: 1px solid var(--border); }
+#pixel-info { flex: 1 1 160px; font-family: monospace; }
+
+#comparison-stats { width: 100%; font-size: .82rem; text-align: left; }
+#batch-distribution label { display: grid; grid-template-columns: 7rem 1fr 3rem; align-items: center; gap: .5rem; }
+#batch-distribution progress { width: 100%; accent-color: var(--accent); }

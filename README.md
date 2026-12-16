@@ -129,3 +129,15 @@ Depois de analisar uma imagem, abra **Conferir as oito orientações EXIF** para
 Ative **Modo Jornalismo** antes de abrir arquivos sensíveis. Ao alternar o modo, o Pixlim reprocessa o lote atual. O modo suspende novas gravações no histórico, ignora a edição de tags, aplica microrruído aleatório aos canais RGB visíveis e substitui nomes e subpastas por uma sequência neutra no ZIP. Os ZIPs usam data fixa. A compressão pode reduzir ou eliminar o ruído. O recurso não garante anonimato nem impede identificação pelo sensor, conteúdo, marcas d’água ou relatórios. Os registros anteriores permanecem no histórico.
 
 **Limpar tudo da memória** interrompe o monitoramento e o processamento, encerra os workers, revoga URLs temporárias e recarrega a página. O navegador controla a liberação física da memória. A ação preserva os downloads, o cache offline, os presets e o histórico local. Use **Limpar histórico** para apagar os registros de otimização.
+
+### Auditoria visual
+
+Abra **Análise da imagem** para atualizar os histogramas, a paleta e as métricas a cada conversão. A contagem de cores RGB e a entropia de luminância percorrem as prévias decodificadas completas em blocos. Alguns formatos usam uma prévia reduzida ou o primeiro quadro. SSIM e PSNR comparam amostras alinhadas de até 1536 px no lado maior, quando as proporções permitem. Um corte ou efeito também influencia essas medidas.
+
+A estimativa de cena e os alertas de ampliação ou recompressão são heurísticos. A detecção de blocos usa uma área central de até 1024 × 1024 px. A nota de saúde web considera bytes, dimensões e formato. Os tempos simulam apenas a transferência a 0,4, 10 e 100 Mbps. Baixe o relatório individual em Markdown ou CSV, ou copie a paleta em CSS ou JSON.
+
+Em **Inspecionar pixels**, use a lupa e clique em dois pontos para medir distância, ângulo e contraste WCAG. O contraste exige duas cores opacas. As grades de pixels aparecem a partir de 400%. Há opções para canais isolados, extremos de luminosidade, blocos e diferenças amplificadas. Com movimento reduzido, os extremos aparecem sem piscar.
+
+Em **Comparar arquivos, formatos e diferenças**, marque a opção de aproximação por SSIM para testar as três conversões sobre branco. O WebP a 82% define a referência. O Pixlim testa até oito níveis de qualidade por formato e só indica o menor quando todos ficam a até 0,005 da referência. SSIM próximo não garante qualidade perceptual idêntica. No lote, expanda **Distribuição da economia** para ver as faixas de redução das saídas principais.
+
+Execute `python tests/browser_visual.py` com Playwright e Chromium para validar o Worker, a análise offline, a paleta, o inspetor e os relatórios.

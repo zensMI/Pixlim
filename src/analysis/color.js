@@ -131,12 +131,13 @@ export function checkWCAGContrast(colorA, colorB) {
   const lumB = relativeLuminance(normalizeColor(colorB));
   const lighter = Math.max(lumA, lumB);
   const darker = Math.min(lumA, lumB);
-  const ratio = Math.round(((lighter + 0.05) / (darker + 0.05)) * 100) / 100;
+  const raw = (lighter + 0.05) / (darker + 0.05);
+  const ratio = Math.round(raw * 100) / 100;
 
-  const aaNormal = ratio >= 4.5;
-  const aaLarge = ratio >= 3.0;
-  const aaaNormal = ratio >= 7.0;
-  const aaaLarge = ratio >= 4.5;
+  const aaNormal = raw >= 4.5;
+  const aaLarge = raw >= 3.0;
+  const aaaNormal = raw >= 7.0;
+  const aaaLarge = raw >= 4.5;
 
   let level = 'Fail';
   if (aaaNormal) level = 'AAA';

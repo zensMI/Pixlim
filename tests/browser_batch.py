@@ -159,6 +159,14 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         'nodes => Promise.all(nodes.map(async img => (await (await fetch(img.src)).blob()).type))')
     assert formats == ['image/png', 'image/webp', 'image/avif', 'image/jpeg'], (formats, page.inner_text('#comparison-status'))
     assert after.get_attribute('src') == original_url
+    assert page.locator('#comparison-stats tbody tr').count() == 3
+    assert page.evaluate("Array.from(document.querySelectorAll('#batch-distribution progress')).reduce((n,p)=>n+p.value,0)") == 107
+    page.check('#comparison-match')
+    page.click('#comparison-four')
+    page.wait_for_selector('#comparison-stats:visible', timeout=20000)
+    scores = page.locator('#comparison-stats tbody tr').evaluate_all("rows => rows.map(r => Number(r.cells[3].textContent))")
+    assert all(abs(score - scores[0]) <= .0051 for score in scores), scores
+    assert 'Menor tamanho' in page.inner_text('#comparison-status')
     with page.expect_download() as event:
         page.click('#download-zip-btn')
     with ZipFile(event.value.path()) as archive:
