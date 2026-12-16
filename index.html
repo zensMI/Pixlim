@@ -393,9 +393,17 @@
               <button type="button" class="chip-btn" id="cutout-suggest" hidden></button>
             </div>
             <div class="field-row batch-tools">
+              <button type="button" id="sam-install" class="chip-btn" disabled>Baixar IA de seleção</button>
+              <button type="button" id="sam-delete" class="chip-btn" disabled>Remover seleção por IA</button>
+              <span id="sam-model" role="status"></span>
+            </div>
+            <small>Com MobileSAM, clique primeiro no assunto a manter. Marque pontos adicionais para incluir ou excluir partes da seleção. O pincel de restauração permite refinar o resultado.</small>
+            <div class="field-row batch-tools">
               <label>Ferramenta
                 <select id="cutout-tool" class="select">
-                  <option value="wand">Varinha mágica</option><option value="erase">Apagar</option>
+                  <option value="wand">Varinha mágica</option>
+                  <option value="sam-keep" disabled>IA · Manter ponto</option>
+                  <option value="sam-exclude" disabled>IA · Excluir ponto</option><option value="erase">Apagar</option>
                   <option value="restore">Restaurar</option><option value="edge">Borracha por contraste</option>
                   <option value="lasso">Laço livre</option><option value="polygon">Polígono</option>
                 </select>
@@ -412,6 +420,7 @@
             <canvas id="cutout-canvas" aria-label="Prévia do recorte e editor de máscara"></canvas>
             <p id="cutout-status" class="stat-sub" role="status"></p>
             <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="sam-cancel" hidden>Cancelar seleção</button>
               <button type="button" class="chip-btn" id="cutout-close" hidden>Fechar polígono</button>
               <button type="button" class="chip-btn" id="cutout-undo">Desfazer</button>
               <button type="button" class="chip-btn" id="cutout-clear">Limpar traços</button>

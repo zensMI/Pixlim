@@ -1,4 +1,6 @@
 export const assets = {
+  'mobilesam.encoder.onnx': { bytes: 28195125, sha256: '4125037c5e24d6ea58e201b20e8d8fbbbd1135c0b881e34a8074b8c4f07e6918' },
+  'mobilesam.decoder.onnx': { bytes: 16514086, sha256: 'b0735abf07c7affddf20fffc3ce750f44af387ee6a7323880e909389ed15d279' },
   'nima.onnx': { bytes: 12867270, sha256: 'c58b0c39b5b8f752b1b0ebf10e07e48406780ce3bf9d4647f8c43898748fe69c' },
   'tinyclip.json': { bytes: 3642073, sha256: '6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35' },
   'tinyclip.onnx': { bytes: 24281512, sha256: '10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a' },

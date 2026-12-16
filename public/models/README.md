@@ -33,3 +33,9 @@ O arquivo nima.onnx é a [conversão MobileNet de cromsc](https://huggingface.co
 do avaliador de estética [NIMA da idealo](https://github.com/idealo/image-quality-assessment).
 A licença do projeto original está em LICENSE-NIMA. A entrada é RGB
 224 × 224 em NHWC, normalizada em [-1,1]. A saída tem dez probabilidades.
+
+A seleção usa [MobileSAM](https://github.com/ChaoningZhang/MobileSAM)
+sob Apache 2.0 (LICENSE-MobileSAM), com [encoder e decoder ONNX de
+PulpCut](https://huggingface.co/PulpCut/mobilesam-onnx/tree/main).
+O encoder recebe RGB em HWC e o decoder usa coordenadas na área
+redimensionada sem preenchimento, com um ponto final de rótulo -1.

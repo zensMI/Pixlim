@@ -157,7 +157,17 @@ export async function applyCutout(canvas, options) {
   }
   if (options.invert) img = invertAlpha(img);
   if (strokes.length && img === original) img = cloneImageData(img);
-  for (const stroke of strokes) img = drawPath(img, original, stroke);
+  // Every SAM step is a refinement of the entire point set. Only the latest
+  // mask intersects the current alpha, then brushes can restore or erase.
+  const selection = strokes.findLast(stroke => stroke.tool === 'sam');
+  if (selection) {
+    const layer = await fitFile(selection.mask,width,height,false);
+    const pixels = layer.getContext('2d').getImageData(0,0,width,height).data;
+    for (let i=3; i<pixels.length; i+=4) img.data[i] *= pixels[i]/255;
+  }
+  for (const stroke of strokes) {
+    if (stroke.tool !== 'sam') img = drawPath(img, original, stroke);
+  }
   if (options.expand > 0) img = dilateAlpha(img, options.expand);
   if (options.expand < 0) img = erodeAlpha(img, -options.expand);
   if (options.feather) img = featherAlpha(img, options.feather);

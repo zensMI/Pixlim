@@ -347,3 +347,16 @@ da escala 1–10 para 0–100 (peso de 70%), com a nitidez (30%). São pesos
 escolhidos para esta interface. Desfoque intencional e fundos uniformes
 podem baixar a nota. A ordem visual e o filtro de sugestões preservam as
 marcações pessoais. O filtro não limita o conteúdo do ZIP.
+
+### Seleção por clique
+
+Em Recorte de fundo e máscara, baixe a IA de seleção MobileSAM (44,71 MB
+além do motor ONNX compartilhado). Escolha IA · Manter ponto e clique no
+assunto. Adicione pontos de inclusão e exclusão para orientar o modelo.
+Os pontos são indicações. Confira a seleção na prévia da máscara e use
+Apagar ou Restaurar para corrigir contornos. Desfazer remove a última ação.
+
+A máscara é estimada com até 1024 px no lado maior e pertence apenas à foto
+editada. Faça o enquadramento antes de marcar pontos. Se mudar a geometria,
+revise a máscara, pois as coordenadas são relativas. Remover o pacote preserva
+as máscaras já geradas na sessão. Limpar traços descarta a seleção atual.

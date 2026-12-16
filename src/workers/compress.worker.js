@@ -4,6 +4,11 @@ self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'segment') {
+      const { segment } = await import('../ai/segment.js');
+      self.postMessage({ id, ok: true, ...await segment(event.data.request) });
+      return;
+    }
     if (event.data.action === 'photo-quality') {
       const { assessPhoto } = await import('../ai/photo-quality.js');
       self.postMessage({ id, ok: true, ...await assessPhoto(event.data.file) });

@@ -1088,7 +1088,10 @@ const framing = bindFraming(() => state.items, () => {
 const restoration = bindRestoration(scheduleAutoRecompress);
 const cutoutEditor = bindCutoutEditor({
   getItems: () => state.items,
-  getOptions: (item) => (item.settings ?? workflowSettings(item) ?? readOptions(item)).options,
+  getOptions: item => {
+    const options = (item.settings ?? workflowSettings(item) ?? readOptions(item)).options;
+    return { ...options, steps: [...framing.read(item), ...(options.steps ?? [])] };
+  },
   onChange: scheduleAutoRecompress
 });
 const readStamps = bindStampEditor(scheduleAutoRecompress);

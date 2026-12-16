@@ -1,5 +1,5 @@
 import { bindModel } from './models.js';
-import { runCompressionFile, runDepthJob } from '../core/worker-client.js';
+import { runCompressionFile, runDepthJob, runSegmentJob } from '../core/worker-client.js';
 import { uniformBorder } from '../pipeline/cutout.js';
 import { createZipBlob } from '../core/zip.js';
 import { getBuiltInPreset } from '../presets/platforms.js';
@@ -26,12 +26,29 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
   const defaults = new Map([...keys, 'view', 'tool', 'size'].map((key) => [key, value(key)]));
   let active, preview, operation, timer, pending, pack;
   const paths = new WeakMap();
+  const sam = key => document.getElementById('sam-' + key);
+  const segmentTool = () => value('tool').startsWith('sam-');
+  const prompts = item => strokes(item).filter(step => step.tool === 'sam').map(step => step.point);
+  let selectionJob, features, featureKey, guide;
+  function releaseGuide() {
+    features = featureKey = null;
+    guide?.close();
+    guide = null;
+  }
+  function cancelSelection() {
+    selectionJob?.abort();
+    selectionJob = null;
+    sam('cancel').hidden = true;
+  }
+  const inputFile = item => item.svgImport ? item.originalPreview : item.file;
   const strokes = (item) => paths.get(item) || [];
 
   function settings() {
     const config = Object.fromEntries(keys.map((key) => [key, value(key)]));
     return (item) => {
-      const steps = strokes(item);
+      const history = strokes(item);
+      const latest = history.findLast(step => step.tool === 'sam');
+      const steps = latest ? history.filter(step => step.tool !== 'sam' || step === latest) : history;
       if (!steps.length && !['portrait', 'removal', 'mask', 'invert', 'expand', 'feather', 'outline', 'alpha', 'clean', 'center', 'shadow', 'background'].some((key) => config[key])) return null;
       return { ...config, strokes: steps };
     };
@@ -48,7 +65,25 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
   function paint() {
     if (!preview) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const selecting = segmentTool() && value('view') === 'edit';
+    if (selecting && guide && prompts(active).length) {
+      ctx.globalAlpha = .28;
+      ctx.drawImage(guide,0,0,canvas.width,canvas.height);
+      ctx.globalAlpha = 1;
+    }
     ctx.drawImage(preview, 0, 0);
+    if (selecting) {
+      const r = Math.max(3, 6*canvas.width/Math.max(1,canvas.clientWidth));
+      for (const { x,y,keep } of prompts(active)) {
+        ctx.beginPath();
+        ctx.arc(x*canvas.width,y*canvas.height,r,0,Math.PI*2);
+        ctx.fillStyle = keep ? '#00c980' : '#e43879';
+        ctx.fill();
+        ctx.lineWidth = r/3;
+        ctx.strokeStyle = '#fff';
+        ctx.stroke();
+      }
+    }
     if (!pending) return;
     ctx.strokeStyle = '#e43879';
     ctx.lineJoin = ctx.lineCap = 'round';
@@ -77,7 +112,7 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
       const opts = options(item, config);
       opts.maxW = Math.min(900, opts.maxW || 900);
       opts.maxH = Math.min(900, opts.maxH || 900);
-      const { blob } = await runCompressionFile(item.file, 'quality', opts, signal);
+      const { blob } = await runCompressionFile(inputFile(item), 'quality', opts, signal);
       const next = await createImageBitmap(blob);
       if (signal.aborted) { next.close(); return; }
       preview?.close();
@@ -104,6 +139,7 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
   }
 
   function change() {
+    cancelSelection();
     clearTimeout(timer);
     operation?.abort();
     timer = setTimeout(refresh, 120);
@@ -116,6 +152,8 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
       depth('status').textContent = '';
     }
     if (item !== active || !panel.open) {
+      cancelSelection();
+      releaseGuide();
       pending = null;
       preview?.close();
       preview = null;
@@ -161,7 +199,60 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
   });
   for (const key of keys) field(key).oninput = change;
   field('view').onchange = () => { pending = null; void refresh(); };
+  const samField = key => ['panel','tool'].includes(key) ? field(key) : sam(key);
+  bindModel(samField, () => { releaseGuide(); change(); }, 'panel', 'tool',
+    ['mobilesam.encoder.onnx','mobilesam.decoder.onnx'], 'MobileSAM');
+  sam('delete').addEventListener('click', () => {
+    cancelSelection();
+    releaseGuide();
+  });
+  sam('cancel').onclick = () => {
+    cancelSelection();
+    status.textContent = 'Seleção cancelada.';
+  };
+  async function selectPoint(point) {
+    if (selectionJob) return;
+    const item = active;
+    const points = [...prompts(item),point];
+    if (!points.some(p => p.keep)) {
+      status.textContent = 'Indique primeiro um ponto a manter.';
+      return;
+    }
+    clearTimeout(timer);
+    operation?.abort();
+    const job = selectionJob = new AbortController();
+    const { signal } = job;
+    sam('cancel').hidden = false;
+    status.textContent = 'Calculando seleção local…';
+    try {
+      const opts = options(item,null);
+      opts.maxW = Math.min(opts.maxW || 1024,1024);
+      opts.maxH = Math.min(opts.maxH || 1024,1024);
+      const key = JSON.stringify(opts);
+      if (featureKey !== key) releaseGuide();
+      let source;
+      if (!features) {
+        const result = await runCompressionFile(inputFile(item),'quality',opts,signal);
+        source = result.blob;
+        const next = await createImageBitmap(source);
+        if (signal.aborted) { next.close(); return; }
+        guide?.close();
+        guide = next;
+      }
+      const result = await runSegmentJob({ source, features, points },signal);
+      if (signal.aborted || item !== active) return;
+      featureKey = key;
+      features = result.features ?? features;
+      paths.set(item,[...strokes(item),{ tool:'sam',point,mask:result.mask }]);
+      change();
+    } catch (error) {
+      if (!signal.aborted) status.textContent = error.message;
+    } finally {
+      if (selectionJob === job) cancelSelection();
+    }
+  }
   field('tool').onchange = () => {
+    cancelSelection();
     pending = null;
     field('close').hidden = value('tool') !== 'polygon';
     field('view').value = 'edit';
@@ -187,6 +278,10 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
   canvas.onpointerdown = (event) => {
     if (!preview || !event.isPrimary || event.button !== 0) return;
     if (value('view') !== 'edit') { status.textContent = 'Escolha Editar recorte para desenhar.'; return; }
+    if (segmentTool()) {
+      void selectPoint({ ...point(event), keep: value('tool') === 'sam-keep' });
+      return;
+    }
     canvas.setPointerCapture(event.pointerId);
     pending ??= { tool: value('tool'), points: [], tolerance: value('tolerance'), size: value('size') };
     pending.points.push(point(event));
@@ -221,6 +316,7 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
   field('clear').onclick = () => {
     pending = null;
     paths.delete(active);
+    releaseGuide();
     change();
   };
   field('reset').onclick = () => {
@@ -239,7 +335,7 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
     field('export').disabled = true;
     try {
       const opts = options(item, { ...settings()(item), maskOnly: true });
-      const { blob } = await runCompressionFile(item.file, 'quality', opts);
+      const { blob } = await runCompressionFile(inputFile(item), 'quality', opts);
       if (active === item) downloadBlob(blob, 'mascara.png');
     } catch (error) {
       status.textContent = error.message;
@@ -260,7 +356,7 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
         status.textContent = 'Gerando sticker ' + (files.length + 1) + ' de ' + items.length;
         const opts = options(item, config(item));
         opts.preset = getBuiltInPreset('whatsapp-sticker');
-        const result = await runCompressionFile(item.file, 'preset', opts, signal);
+        const result = await runCompressionFile(inputFile(item), 'preset', opts, signal);
         if (result.blob.type !== 'image/webp' || result.width !== 512 || result.height !== 512 || result.blob.size > 102400) {
           throw new Error('Não foi possível atender aos limites de 512 × 512 e 100 KB. Reduza a complexidade do recorte.');
         }
