@@ -86,7 +86,7 @@ export async function visualAudit({ source, result, file, info }) {
       codes: await decodeCodes(pixels).catch(() => null),
       scene: classifySceneHeuristic(pixels),
       suggestion: suggestAltTextAndFilenameHeuristic(comparison ?? sample(b), {
-        outputWidth: info.width, outputHeight: info.height, extension: info.extension
+        outputWidth: info.width, outputHeight: info.height, extension: info.extension, keywords: info.keywords
       }),
       palettes: [5, 6, 7, 8, 9, 10].map((count) => extractDominantPalette(pixels, count)),
       health: computeWebHealthScore(info),

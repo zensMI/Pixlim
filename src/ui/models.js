@@ -16,14 +16,14 @@ async function update(panel, action) {
     let cached = await keys();
     if (action === 'install') {
       panel.status.textContent = 'Baixando e verificando o pacote…';
-      const missing = [...runtimeFiles, panel.file].filter(file => !cached.has(modelUrl(file)));
+      const missing = [...runtimeFiles, ...panel.files].filter(file => !cached.has(modelUrl(file)));
       await installVerified(store, missing, assets, modelUrl);
     } else if (action === 'delete') {
       if (panel.options.some(option => option.selected)) {
         panel.select.selectedIndex = 0;
         panel.change();
       }
-      await store.delete(modelUrl(panel.file));
+      await Promise.all(panel.files.map(file => store.delete(modelUrl(file))));
       const remaining = await keys();
       if (![...remaining].some(url => url.endsWith('.onnx'))) {
         await Promise.all(runtimeFiles.map(file => store.delete(modelUrl(file))));
@@ -32,11 +32,11 @@ async function update(panel, action) {
     cached = await keys();
     const total = size(Object.keys(assets).filter(file => cached.has(modelUrl(file))));
     for (const p of panels) {
-      const missing = [...runtimeFiles, p.file].filter(file => !cached.has(modelUrl(file)));
+      const missing = [...runtimeFiles, ...p.files].filter(file => !cached.has(modelUrl(file)));
       for (const option of p.options) option.disabled = !!missing.length;
       if (p.extra) p.extra.disabled = !!missing.length;
       p.install.disabled = !missing.length;
-      p.remove.disabled = !cached.has(modelUrl(p.file));
+      p.remove.disabled = !p.files.some(file => cached.has(modelUrl(file)));
       const state = missing.length ? 'baixar ' + size(missing) : 'disponível offline';
       p.status.textContent = p.label + ' · ' + state + ' · ' + total + ' em cache ONNX';
     }
@@ -51,7 +51,7 @@ async function update(panel, action) {
 export function bindModel(field, change, container, key, file, label, extra) {
   const select = field(key);
   const panel = {
-    file, label, select, change, extra, options: [...select.querySelectorAll('option:disabled')],
+    files: [file].flat(), label, select, change, extra, options: [...select.querySelectorAll('option:disabled')],
     install: field('install'), remove: field('delete'), status: field('model')
   };
   panels.push(panel);

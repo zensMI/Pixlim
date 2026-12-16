@@ -163,7 +163,11 @@ export function bindVisualAudit(getItem, palette) {
     try {
       const result = await runVisualAudit({
         source, result: item.outputPreview, file: item.file,
-        info: { extension: buildOutputFilename("imagem", item.outputFormat, false).split(".").pop(), bytes: output.size, format: item.outputFormat, width: item.outputWidth, height: item.outputHeight }
+        info: {
+          extension: buildOutputFilename('imagem', item.outputFormat, false).split('.').pop(),
+          keywords: item.semantic?.tags, bytes: output.size, format: item.outputFormat,
+          width: item.outputWidth, height: item.outputHeight
+        }
       }, signal);
       if (signal.aborted) return;
       audit = result;

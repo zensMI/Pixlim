@@ -5,3 +5,4 @@ public/models/*.mjs -text -diff
 public/models/*.onnx -text -diff
 public/models/*.wasm -text -diff
 public/models/ThirdPartyNotices.txt -text -diff
+public/models/*.json -text -diff

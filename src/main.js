@@ -1,3 +1,5 @@
+import { bindSemantic } from './ui/semantic.js';
+import { runSemanticJob } from './core/worker-client.js';
 import { bindCodecSettings, codecSettings, showCodecSettings } from './ui/codec-settings.js';
 import { createSessionCache } from './core/session-cache.js';
 import { bindAdaptive } from './ui/adaptive.js';
@@ -143,6 +145,7 @@ const batchGrid = bindBatchGrid(els.batchSection, {
   onSelectionChange: renderBatchGrid
 });
 
+const semantic = bindSemantic(batchGrid, () => state.items, renderHistory);
 const workflowSettings = bindBatchWorkflow(batchField('workflow'), () => state.items);
 
 function revokeItemUrls(item) {
@@ -265,6 +268,7 @@ function renderSelectedItem() {
   const item = getSelectedItem();
   if (!item) return;
 
+  semantic.display(item);
   imageAnalysis.reset();
   if (!item.originalUrl && item.originalPreview) item.originalUrl = createSessionUrl(item.originalPreview);
   if (!item.outputUrl && item.outputPreview) item.outputUrl = createSessionUrl(item.outputPreview);
@@ -513,6 +517,7 @@ journalism.addEventListener('change', () => {
     return;
   }
   const active = journalism.checked;
+  semantic.privacy(active);
   if (active) resultCache.clear();
   for (const key of ['icc','reuse','cache']) document.getElementById('adaptive-' + key).disabled = active;
   for (const field of document.querySelectorAll('#tag-editor input, #tag-editor button')) field.disabled = active;
@@ -551,6 +556,11 @@ tagField('lossless').onclick = async () => {
   if (!item) return;
   const policy = readTagPolicy();
   try {
+    if (!journalism.checked && semantic.mode() === 'iptc') {
+      item.semantic ??= await runSemanticJob({ file: item.file });
+      policy.iptc = item.semantic.tags;
+      semantic.display(item);
+    }
     const blob = editJpeg(await item.file.arrayBuffer(), policy);
     downloadBlob(blob, item.file.name.replace(/\.[^.]+$/, '') + '-tags.jpg');
   } catch (error) {
@@ -563,6 +573,7 @@ async function compressAll({ items = state.items } = {}) {
   const batch = state.items.length > 1;
   const policy = readTagPolicy();
   const privateMode = journalism.checked;
+  const indexing = !privateMode && semantic.mode();
   const perturb = document.getElementById('stamp-noise').checked;
   const editor = readStamps();
   const cutoutFor = cutoutEditor.settings();
@@ -630,9 +641,14 @@ async function compressAll({ items = state.items } = {}) {
           plain.targetMissed = Boolean(limit && plain.blob.size > limit);
           outputs.push(plain);
         }
-        if (policy.camera || policy.credit || Object.keys(policy.fields).length) {
+        if (indexing && !item.semantic) {
+          const file = item.svgImport || VIDEO_INPUT_TYPES.has(item.mimeType) ? item.originalPreview : item.file;
+          item.semantic = await runSemanticJob({ file }, signal);
+        }
+        const keywords = indexing === 'iptc' ? item.semantic.tags : [];
+        if (keywords.length || policy.camera || policy.credit || Object.keys(policy.fields).length) {
           const source = policy.camera || policy.credit ? readMetadata(await item.file.arrayBuffer()).exif : {};
-          const tags = selectTags(source, policy);
+          const tags = { ...selectTags(source, policy), iptc: keywords };
           for (const output of outputs) {
             await tagOutput(output, tags);
             const limit = opts.preset?.maxBytes ?? opts.targetBytes;
@@ -655,6 +671,7 @@ async function compressAll({ items = state.items } = {}) {
         commitItemOutputs(item, outputs);
         if (first.fallbackUsed) showToast('AVIF indisponível. A saída foi convertida para WebP.', 'warning');
         if (!privateMode) historyWrites.push(saveHistoryEntry({
+          semantic: indexing ? item.semantic : undefined,
           filename: buildOutputFilename(item.file.name, item.outputFormat, els.keepSuffix.checked),
           originalSize: item.file.size, outputSize: item.outputBlob.size, format: item.outputFormat,
           width: item.outputWidth, height: item.outputHeight, timestamp: Date.now()
@@ -790,12 +807,13 @@ async function renderHistory() {
   const entries = await getHistoryEntries();
   if (!entries.length) {
     els.historySection.hidden = true;
-    return;
+    return 0;
   }
   els.historySection.hidden = false;
   els.historyList.innerHTML = '';
 
-  entries.slice(0, 8).forEach((entry) => {
+  const matches = semantic.filter(entries);
+  matches.slice(0, matches === entries ? 8 : matches.length).forEach((entry) => {
     const pct = calcSavingsPercent(entry.originalSize, entry.outputSize).toFixed(1);
     const row = document.createElement('div');
     row.className = 'history-row';
@@ -808,9 +826,11 @@ async function renderHistory() {
     outputSize.style.color = 'var(--accent)';
     outputSize.textContent = formatBytes(entry.outputSize);
     size.append(`${formatBytes(entry.originalSize)} → `, outputSize, ` (${-Number(pct)}%)`);
+    if (entry.semantic?.tags.length) name.append(' · ' + entry.semantic.tags.join(', '));
     row.append(name, size);
     els.historyList.appendChild(row);
   });
+  return matches.length;
 }
 
 function scheduleAutoRecompress() {

@@ -84,6 +84,7 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
   const checked = new Set();
   let anchor = null;
   let page = 0;
+  let rank = null;
   let visibleItems = [];
 
   function select(id, range, checkedState) {
@@ -128,6 +129,7 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
     if (reviewFilter.value !== 'all') {
       visibleItems = visibleItems.filter((item) => (item.review || '') === reviewFilter.value);
     }
+    if (rank) visibleItems = rank(visibleItems);
     if (sort.value) {
       const [by, direction] = sort.value.split(':');
       visibleItems = sortBatchItems(visibleItems, by, direction);
@@ -181,6 +183,7 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
         ? `${formatBytes(item.file.size)} → ${formatBytes(item.outputBlob.size)} · ${STATUS[item.status]}`
         : `${STATUS[item.status]} · ${formatBytes(item.file.size)}`;
       if (locations.get(item.file) === 'yes') meta.textContent += ' · GPS';
+      if (item.semantic?.tags.length) meta.textContent += ' · ' + item.semantic.tags.join(', ');
       if (item.review) meta.textContent += ` · ${labels.get(item.review)}`;
       if (item.visualGroup) meta.textContent += ` · Grupo ${item.visualGroup}`;
       if (item.settings) meta.textContent += ' · Ajustes próprios';
@@ -223,5 +226,11 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
     }
   });
 
-  return { render, selected: () => getItems().filter(({ id }) => checked.has(id)) };
+  function search(filter) {
+    rank = filter;
+    page = 0;
+    if (filter) sort.value = '';
+    render();
+  }
+  return { render, search, selected: () => getItems().filter(({ id }) => checked.has(id)) };
 }

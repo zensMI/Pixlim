@@ -65,9 +65,10 @@ export async function tagOutput(output, tags) {
   const { blob, width, height } = output;
   if (!['image/jpeg', 'image/webp'].includes(blob.type)) return;
   const app1 = buildMinimalExifApp1(tags);
-  if (!app1) return;
+  const app13 = blob.type === 'image/jpeg' ? iptcKeywords(tags.iptc || []) : new Uint8Array();
+  if (!app1 && !app13.length) return;
   output.blob = blob.type === 'image/jpeg'
-    ? new Blob([blob.slice(0, 2), app1, blob.slice(2)], { type: blob.type })
+    ? new Blob([blob.slice(0, 2), app1 || new Uint8Array(), app13, blob.slice(2)], { type: blob.type })
     : webpWithExif(new Uint8Array(await blob.arrayBuffer()), app1.subarray(10), width, height);
   output.size = output.blob.size;
 }
@@ -78,5 +79,29 @@ export function editJpeg(bytes, policy) {
   const tags = selectTags(before.exif, policy);
   tags.Orientation = before.exif.Orientation;
   const app1 = buildMinimalExifApp1(tags);
-  return new Blob([buffer.slice(0, 2), app1 || new Uint8Array(), buffer.slice(2)], { type: 'image/jpeg' });
+  return new Blob([buffer.slice(0, 2), app1 || new Uint8Array(), iptcKeywords(policy.iptc || []), buffer.slice(2)], { type: 'image/jpeg' });
+}
+
+// Photoshop APP13 resource 0x0404, IPTC-IIM 1:90 UTF-8 and repeated 2:25 keywords.
+export function iptcKeywords(tags) {
+  const encoder = new TextEncoder();
+  const data = [28,1,90,0,3,27,37,71];
+  for (const label of new Set(tags)) {
+    const bytes = encoder.encode(label.trim());
+    if (!bytes.length || bytes.length > 64) continue;
+    if (data.length + bytes.length > 65490) break;
+    data.push(28,2,25,0,bytes.length,...bytes);
+  }
+  if (data.length === 8) return new Uint8Array();
+  const header = encoder.encode('Photoshop 3.0\0' + '8BIM');
+  const segment = new Uint8Array(4 + header.length + 8 + data.length + data.length%2);
+  const view = new DataView(segment.buffer);
+  segment.set([255,237]);
+  view.setUint16(2,segment.length-2);
+  segment.set(header,4);
+  const offset = 4 + header.length;
+  view.setUint16(offset,0x0404);
+  view.setUint32(offset+4,data.length);
+  segment.set(data,offset+8);
+  return segment;
 }

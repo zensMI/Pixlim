@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v49';
+const CACHE_NAME = 'pixlim-v50';
 const ASSETS = [
   './',
   './index.html',
@@ -89,6 +89,8 @@ const ASSETS = [
   './src/ai/vision.js',
   './src/ai/install.js',
   './src/ai/onnx.js',
+  './src/ai/semantic.js',
+  './src/ui/semantic.js',
   './src/ai/foreground.js',
   './src/ai/depth.js',
   './src/ai/orientation.js',

@@ -24,3 +24,7 @@ O arquivo orientation-small.onnx é a versão ONNX quantizada de
 [tinylens/image-orientation-small](https://huggingface.co/tinylens/image-orientation-small),
 sob Apache 2.0 (texto em LICENSE-U2Net). O modelo recebe a imagem RGB
 redimensionada para caber em 224 × 224, com preenchimento cinza.
+
+O modelo TinyCLIP-ViT-8M-16-Text-3M-YFCC15M (MIT) usa os arquivos
+[onnx/model_quantized.onnx e tokenizer.json](https://huggingface.co/onnx-community/TinyCLIP-ViT-8M-16-Text-3M-YFCC15M-ONNX/tree/9463a9c508a344c837ffefe9d724f3827bf2dc79)
+renomeados para tinyclip.onnx e tinyclip.json. A licença está em LICENSE-TinyCLIP.

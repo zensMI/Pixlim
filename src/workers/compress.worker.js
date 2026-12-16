@@ -4,6 +4,11 @@ self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'semantic') {
+      const { semanticJob } = await import('../ai/semantic.js');
+      self.postMessage({ id, ok: true, ...await semanticJob(event.data.request) });
+      return;
+    }
     if (event.data.action === 'orientation') {
       const { detectOrientation } = await import('../ai/orientation.js');
       self.postMessage({ id, ok: true, ...await detectOrientation(event.data.file) });

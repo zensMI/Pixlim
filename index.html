@@ -551,7 +551,7 @@
                 <button type="button" id="pixel-clear" class="chip-btn">Limpar pontos</button>
               </details>
               <p id="visual-scene"></p>
-              <p class="stat-sub">Rascunho baseado em cor, orientação e tipo de imagem. Descreva o assunto e o contexto antes de publicar.</p>
+              <p class="stat-sub">Rascunho baseado em cor, orientação, tipo de imagem e rótulos do original quando indexado. Descreva o assunto e o contexto antes de publicar.</p>
               <label>Texto alternativo da saída
                 <textarea id="visual-alt" class="select" rows="3"></textarea>
               </label>
@@ -1364,6 +1364,30 @@
         </details>
       </details>
 
+      <details class="card" id="semantic-panel">
+        <summary>Busca por conteúdo e palavras-chave IPTC</summary>
+        <p>O TinyCLIP compara o assunto da imagem com o texto. Use termos comuns em português ou descreva a cena em inglês. A busca ordena as imagens indexadas por semelhança.</p>
+        <div class="field-row batch-tools">
+          <button id="semantic-install" class="chip-btn" type="button" disabled>Baixar IA de busca</button>
+          <button id="semantic-delete" class="chip-btn" type="button" disabled>Remover modelo</button>
+          <span id="semantic-model" role="status"></span>
+        </div>
+        <label>Ao comprimir
+          <select id="semantic-mode" class="select">
+            <option value="">Não indexar</option>
+            <option value="index" disabled>Indexar imagens no lote e no histórico</option>
+            <option value="iptc" disabled>Indexar e gravar rótulos IPTC nos JPEGs</option>
+          </select>
+        </label>
+        <small>Selecione o modo e comprima novamente. O histórico guarda rótulos e vetores locais. Os rótulos são estimativas e podem conter erros.</small>
+        <p id="semantic-tags"></p>
+        <div class="field-row batch-tools">
+          <label>Assunto<input class="input" id="semantic-query" type="search" maxlength="180" placeholder="cachorro na praia"></label>
+          <button type="button" class="chip-btn" id="semantic-run" disabled>Buscar no lote e histórico</button>
+          <button type="button" class="chip-btn" id="semantic-clear">Limpar busca</button>
+        </div>
+        <p role="status" id="semantic-status"></p>
+      </details>
       <!-- History Section -->
       <section id="history-section" class="card" hidden>
         <div class="batch-header">
@@ -1376,7 +1400,7 @@
       </section>
 
       <footer class="footer">
-        <span>Suas imagens nunca saem do dispositivo. Feche a aba e tudo some.</span>
+        <span>As fotos ficam no dispositivo. O histórico local pode ser apagado a qualquer momento.</span>
         <span>Pixlim • Processamento 100% no navegador</span>
       </footer>
     </div>

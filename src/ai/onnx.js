@@ -1,4 +1,6 @@
 export const assets = {
+  'tinyclip.json': { bytes: 3642073, sha256: '6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35' },
+  'tinyclip.onnx': { bytes: 24281512, sha256: '10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a' },
   'orientation-small.onnx': { bytes: 22143909, sha256: 'df53b42101d5b9eaf9acbfb88b82aed9ea491118c2f81b981571f971ceb0ee3c' },
   'depth-small.onnx': { bytes: 27258801, sha256: 'fcf51f1b230362b28690bb9d1809bf0431f29cad20534e3f589bd7285547f20d' },
   'realesr-general-x4v3.onnx': { bytes: 4871181, sha256: '09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4' },
@@ -11,13 +13,22 @@ export const assets = {
 const base = new URL('../../public/models/', import.meta.url);
 export const modelUrl = file => new URL(file, base).href;
 export const modelStore = () => caches.open('pixlim-onnx-v1');
-export const runtimeFiles = Object.keys(assets).filter(file => !file.endsWith('.onnx'));
+export const runtimeFiles = Object.keys(assets).filter(file => file.startsWith('ort'));
 
 export function infer(model, input, shape) {
   return withModel(model, run => run(input, shape));
 }
 
-export async function withModel(model, process) {
+export function withModel(model, process) {
+  return withSession(model, (session, ort) => process(async (input, shape) => {
+    const tensor = new ort.Tensor('float32', input, shape);
+    const [name] = session.outputNames;
+    const result = await session.run({ [session.inputNames[0]]: tensor }, [name]);
+    return result[name].data;
+  }));
+}
+
+export async function withSession(model, process) {
   const store = await modelStore();
   const weights = await store.match(modelUrl(model));
   if (!weights) throw new Error('Baixe o modelo antes de processar a imagem.');
@@ -26,12 +37,7 @@ export async function withModel(model, process) {
   ort.env.wasm.wasmPaths = base.href;
   const session = await ort.InferenceSession.create(await weights.arrayBuffer(), { executionProviders: ['wasm'] });
   try {
-    return await process(async (input, shape) => {
-      const tensor = new ort.Tensor('float32', input, shape);
-      const [name] = session.outputNames;
-      const result = await session.run({ [session.inputNames[0]]: tensor }, [name]);
-      return result[name].data;
-    });
+    return await process(session, ort);
   } finally {
     await session.release();
   }

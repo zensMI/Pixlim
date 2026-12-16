@@ -313,3 +313,23 @@ Cancelar interrompe a análise sem aplicar correções parciais.
 A correção é individual, vem antes do recorte e pode ser desfeita.
 Revise o resultado, especialmente se já havia um recorte manual ou giro
 adicional. Em lote, clique em Comprimir Lote para gerar os novos arquivos.
+
+### Busca visual e rótulos IPTC
+
+Abra Busca por conteúdo e palavras-chave IPTC e instale o TinyCLIP.
+O pacote tem 27,92 MB além do motor ONNX compartilhado. Ative a indexação
+e comprima as imagens. O aplicativo compara o texto com vetores calculados
+sobre o recorte quadrado central do original. Para buscar, use por exemplo
+“achar foto com cachorro”. A busca aceita termos comuns em português e
+frases em inglês. Objetos nas bordas podem passar despercebidos.
+
+O histórico local mantém até 25 registros, sem os arquivos das fotos.
+Quando a indexação está ativa, cada novo registro inclui um vetor de
+512 números e até três rótulos estimados. Esses dados podem revelar o
+assunto das imagens. Remover o modelo libera o pacote. Para apagar os
+registros indexados, use Limpar histórico. Registros antigos sem vetores
+ficam fora da pesquisa. O modo jornalismo desativa a indexação.
+
+O modo de gravação de rótulos inclui palavras-chave IPTC-IIM apenas
+nos JPEGs. Confira os rótulos antes de compartilhar. Os rascunhos de
+texto alternativo e nome de arquivo também aproveitam os assuntos detectados.
