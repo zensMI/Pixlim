@@ -209,3 +209,15 @@ A estimativa usa as dimensões do original. O cálculo da exportação considera
 Em **Conjuntos de tamanhos, fatias e costura**, comprima primeiro e depois gere os PNGs da última saída. Os conjuntos responsivos e de aplicativos podem ampliar arquivos menores. A costura combina as saídas do lote na ordem atual e admite até 64 MP de entrada somada. Use uma saída estática decodificável para essas operações.
 
 Execute `python tests/browser_layout.py` para verificar dimensões, densidade PNG e JPEG, Pixel Art, fundos, costura, ZIPs e reimportação das configurações no Chromium offline.
+
+### Compressão perceptual e economia
+
+Em **Compressão perceptual e otimização**, selecione SSIM ou PSNR para buscar uma qualidade de codificação que alcance o mínimo escolhido. A busca substitui a qualidade manual nas saídas estáticas JPEG, WebP, PNG e AVIF do navegador. O Pixlim decodifica cada tentativa e compara com a imagem editada na mesma resolução, antes da suavização seletiva. O SSIM mede luminância e o PSNR mede RGB. A redução de dimensões em si não entra nessa pontuação. Se o mínimo for inviável, a interface avisa. Ao usar o WebAssembly para controlar o esforço, carregue o codec uma vez com conexão para disponibilizá-lo offline.
+
+No modo **Tamanho alvo**, a tolerância permite encerrar a busca de qualidade convencional quando o tamanho já está perto do limite inferior escolhido. O limite superior permanece o mesmo. O atalho **Ultra-leve** usa 48 KB. O tempo inicial do lote é uma estimativa baseada no volume de entrada e nas execuções desta sessão.
+
+**Nunca gerar arquivo maior que o original** tenta recomprimir quando necessário e bloqueia saídas que ainda excedam o original. **Evitar recodificação sem economia** compara com pixels comprimidos do mesmo formato quando não há edições e a estrutura do JPEG, WebP ou PNG é compatível. O cache de sessão guarda até 32 resultados ou 48 MiB. O modo jornalismo limpa e desativa o cache, a reutilização de originais e a cópia de ICC.
+
+A conversão para sRGB usa o gerenciamento de cores do navegador. A opção ICC copia um perfil RGB identificado como sRGB de JPEG, PNG ou WebP para JPEG ou PNG. Use **Economia mensal e prévias de carregamento** para estimar a transferência evitada e gerar LQIP de 20 px, BlurHash e ThumbHash. Em Ferramentas de desenvolvedor, **SVG otimizado** remove IDs sem referências locais e arredonda coordenadas de caminhos sem arcos. Confira o resultado antes de substituir arquivos usados com CSS externo.
+
+Execute `python tests/browser_adaptive.py` para testar qualidade, cache, ICC, otimização de SVG, economia, transparência e controle de esforço. O teste usa Playwright, Chromium, Pillow, NumPy e OpenCV.

@@ -1074,3 +1074,7 @@ body {
 #size-advanced summary { cursor: pointer; }
 #size-texture { max-width: 100%; }
 #assets-panel .batch-tools { flex-wrap: wrap; }
+#adaptive-focus label { flex: 1; min-width: 0; }
+#adaptive-report .batch-tools { flex-wrap: wrap; }
+#adaptive-code { width: 100%; overflow-wrap: anywhere; }
+#adaptive-tiny { width: 80px; height: auto; }

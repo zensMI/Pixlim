@@ -222,6 +222,17 @@
               <div class="stat-sub" id="stat-quality-info">—</div>
             </div>
           </div>
+          <p id="adaptive-result" role="status" class="stat-sub"></p>
+          <details class="batch-options" id="adaptive-report">
+            <summary>Economia mensal e prévias de carregamento</summary>
+            <div class="field-row batch-tools">
+              <label>Visualizações por mês<input id="adaptive-views" class="input" type="number" min="0" value="10000"></label>
+              <output id="adaptive-savings"></output>
+              <button id="adaptive-hashes" type="button" class="chip-btn">Gerar LQIP, BlurHash e ThumbHash</button>
+            </div>
+            <img id="adaptive-tiny" alt="Prévia de carregamento" hidden>
+            <textarea id="adaptive-code" class="input code-field" aria-label="Prévias de carregamento" rows="6" readonly hidden></textarea>
+          </details>
           <details class="batch-options" id="assets-panel">
             <summary>Conjuntos de tamanhos, fatias e costura</summary>
             <p class="stat-sub">Usa a última saída processada. A costura reúne as imagens do lote na ordem atual.</p>
@@ -526,11 +537,14 @@
               </select>
             </div>
             <div class="presets" aria-label="Presets rápidos">
+              <button type="button" class="chip-btn" data-preset-kb="48">Ultra-leve (48 KB)</button>
               <button type="button" class="chip-btn" data-preset-kb="200">WhatsApp (200 KB)</button>
               <button type="button" class="chip-btn is-active" data-preset-kb="300">Site / Blog (300 KB)</button>
               <button type="button" class="chip-btn" data-preset-kb="800">E-commerce (800 KB)</button>
               <button type="button" class="chip-btn" data-preset-kb="2048">Impressão (2 MB)</button>
             </div>
+            <label for="target-tolerance">Encerrar busca até esta margem abaixo do alvo (%)</label>
+            <input class="input" type="number" min="0" max="30" value="0" id="target-tolerance">
             <label for="target-priority">Prioridade</label>
             <select id="target-priority" class="select">
               <option value="0.25">Equilibrar qualidade e dimensões</option>
@@ -691,6 +705,32 @@
             </details>
           </div>
 
+          <details class="field" id="adaptive-panel">
+            <summary>Compressão perceptual e otimização</summary>
+            <label>Qualidade mínima<select id="adaptive-metric" class="select">
+              <option value="">Usar os ajustes do modo atual</option>
+              <option value="ssim">SSIM · semelhança visual</option>
+              <option value="psnr">PSNR · fidelidade do sinal</option>
+            </select></label>
+            <label id="adaptive-limit" hidden>Mínimo<input id="adaptive-minimum" type="number" class="input" value="0.96" min="0" max="1" step=".001"></label>
+            <small>A busca mede cada arquivo decodificado na resolução de saída. Substitui o controle manual de qualidade para JPEG, WebP, PNG e AVIF estáticos.</small>
+            <label class="checkbox-row"><input id="adaptive-wasm" type="checkbox"> Controlar esforço WebP e AVIF com WebAssembly</label>
+            <label class="checkbox-row"><input id="adaptive-smooth" type="checkbox"> Suavizar antes de codificar JPEG</label>
+            <label class="checkbox-row"><input id="adaptive-clean" type="checkbox"> Zerar RGB de pixels invisíveis</label>
+            <label class="checkbox-row"><input id="adaptive-compact" type="checkbox"> Remover blocos opcionais do PNG</label>
+            <label class="checkbox-row"><input id="adaptive-roi" type="checkbox"> Preservar região e suavizar periferia</label>
+            <div id="adaptive-focus" class="field-row" hidden>
+              <label>Centro X (%)<input class="input" id="adaptive-x" type="number" min="0" max="100" value="50"></label>
+              <label>Centro Y (%)<input class="input" id="adaptive-y" type="number" min="0" max="100" value="50"></label>
+              <label>Raio (%)<input class="input" id="adaptive-radius" type="number" min="1" max="100" value="25"></label>
+            </div>
+            <label class="checkbox-row"><input id="adaptive-icc" type="checkbox"> Preservar perfil ICC sRGB em JPEG e PNG</label>
+            <label class="checkbox-row"><input id="adaptive-reuse" type="checkbox"> Evitar recodificação sem economia</label>
+            <small>Compara a saída com uma versão sem metadados em arquivos estáticos compatíveis, sem edições e do mesmo formato.</small>
+            <label class="checkbox-row"><input id="adaptive-cap" type="checkbox"> Nunca gerar arquivo maior que o original</label>
+            <small>Se necessário, tenta comprimir novamente. Uma saída que ainda ultrapasse o limite será bloqueada.</small>
+            <label class="checkbox-row"><input id="adaptive-cache" type="checkbox" checked> Reutilizar resultados recentes desta sessão</label>
+          </details>
           <div id="output-format-field" class="field">
             <label for="output-format">Formato de saída</label>
             <select id="output-format" class="select">
@@ -950,6 +990,7 @@
         <div class="batch-header">
           <div>
             <h2 class="section-title" id="batch-title">Lote de imagens</h2>
+            <p id="adaptive-time" class="stat-sub"></p>
             <span class="stat-sub" id="batch-summary" role="status">Pronto para processar</span>
           </div>
           <div class="field-row">
@@ -1076,7 +1117,7 @@
             <option value="atlas">Montar atlas de sprites</option>
             <option value="slice">Fatiar atlas de sprites</option>
             <option value="embedded">Otimizar imagens embutidas em documentos</option>
-            <option value="svg">Inspecionar SVG e exportar componente</option>
+            <option value="svg">Otimizar SVG ou exportar componente</option>
             <option value="map">Mapa de links em uma imagem</option>
             <option value="code">Converter imagem em código</option>
             <option value="base64-encode">Codificar em Base64</option>
@@ -1116,8 +1157,9 @@
           </fieldset>
           <fieldset class="field" data-dev-tools="svg" hidden>
             <legend>Componente SVG</legend>
-            <label for="dev-svg-format">Framework</label>
-            <select id="dev-svg-format" class="select"><option value="react">React TSX</option><option value="vue">Vue</option></select>
+            <label for="dev-svg-format">Saída</label>
+            <select id="dev-svg-format" class="select"><option value="react">React TSX</option><option value="vue">Vue</option><option value="optimized">SVG otimizado</option></select>
+            <label>Casas decimais dos caminhos<input id="dev-svg-precision" class="input" type="number" value="2" min="0" max="8"></label>
           </fieldset>
           <fieldset class="field" data-dev-tools="map" hidden>
             <legend>Mapa de links</legend>

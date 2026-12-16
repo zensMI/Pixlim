@@ -14,7 +14,7 @@ function hasNonlocalUrl(value) {
   return false;
 }
 
-export async function exportSvg(file, format) {
+export async function exportSvg(file, format, precision = 2) {
   if (file.size > 1024 * 1024) throw new Error('Selecione um SVG de até 1 MB.');
   const input = await file.text();
   if (/<!DOCTYPE|<!ENTITY/i.test(input)) throw new Error('O SVG deve usar XML sem declarações externas.');
@@ -49,6 +49,37 @@ export async function exportSvg(file, format) {
     if (nodeType !== Node.TEXT_NODE || /[{}]/.test(nodeValue)) {
       throw new Error('Use texto SVG comum, sem expressões de template ou instruções XML.');
     }
+  }
+  if (format === 'optimized') {
+    const used = new Set();
+    for (const el of elements) for (const attr of el.attributes) {
+      if (attr.localName === 'href') used.add(attr.value.slice(1));
+      if (['aria-labelledby','aria-describedby'].includes(attr.name)) attr.value.split(/\s+/).forEach(id => used.add(id));
+      for (const match of attr.value.matchAll(/url\(\s*['"]?#([\w.:-]+)/gi)) used.add(match[1]);
+    }
+    const digits = Math.max(0, Math.min(8, Math.round(precision)));
+    for (const el of elements) {
+      if (el.hasAttribute('id') && !used.has(el.id)) el.removeAttribute('id');
+      for (const child of [...el.childNodes]) {
+        if (child.nodeType === Node.COMMENT_NODE || (child.nodeType === Node.TEXT_NODE && !child.textContent.trim() && !el.closest('text'))) child.remove();
+      }
+      if (el.localName !== 'path' || !el.hasAttribute('d')) continue;
+      const path = el.getAttribute('d');
+      // Keep arc flags and compact coordinates unambiguous.
+      if (/[aA]/.test(path)) continue;
+      const tokens = path.match(/[a-z]|[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/gi) || [];
+      let compact = '';
+      for (const token of tokens) {
+        if (/^[a-z]$/i.test(token)) { compact += token; continue; }
+        const value = String(+Number(token).toFixed(digits));
+        if (/\d$/.test(compact) && !value.startsWith('-')) compact += ' ';
+        compact += value;
+      }
+      if (compact) el.setAttribute('d',compact);
+    }
+    const code = new XMLSerializer().serializeToString(svg);
+    const blob = new Blob([code], {type:'image/svg+xml'});
+    return { filename: 'otimizada.svg', blob, preview: blob, code, summary: file.size + ' → ' + blob.size + ' bytes' };
   }
   const clean = new XMLSerializer().serializeToString(svg);
   const vue = format === 'vue';

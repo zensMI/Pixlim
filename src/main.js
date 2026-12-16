@@ -1,3 +1,5 @@
+import { createSessionCache } from './core/session-cache.js';
+import { bindAdaptive } from './ui/adaptive.js';
 import { bindLayout } from './ui/layout.js';
 import { bindFraming } from './ui/framing.js';
 import { bindEffects } from './ui/effects.js';
@@ -252,7 +254,8 @@ function updateJpegBgVisibility() {
   const item = getSelectedItem();
   const isJpeg = fmt === 'image/jpeg' || fmt === 'mozjpeg' || (fmt === 'original' && item?.mimeType === 'image/jpeg');
   els.jpegBgField.hidden = state.mode === 'preset' || !isJpeg;
-  els.effortField.hidden = state.mode === 'preset' || !['avif-wasm', 'avif-lossless', 'webp-lossless', 'jxl'].includes(fmt);
+  document.getElementById('adaptive-panel').hidden = state.mode === 'preset';
+  els.effortField.hidden = state.mode === 'preset' || (!document.getElementById('adaptive-wasm').checked && !['avif-wasm', 'avif-lossless', 'webp-lossless', 'jxl'].includes(fmt));
 }
 
 function renderSelectedItem() {
@@ -276,7 +279,7 @@ function renderSelectedItem() {
     els.statOutputMeta.textContent = `${item.outputWidth}×${item.outputHeight} • ${formatLabel(item.outputFormat)}`;
     els.statSavings.textContent = `${sign}${Math.abs(savings).toFixed(1)}%`;
     els.statQualityInfo.textContent =
-      item.entryCount ? `${item.entryCount} arquivos` : item.dpi ? `${item.dpi} DPI` : item.frameCount ? `${item.frameCount} quadro(s)` : item.codecId
+      item.outputs[0]?.reusedSource ? 'Sem recodificação' : item.entryCount ? `${item.entryCount} arquivos` : item.dpi ? `${item.dpi} DPI` : item.frameCount ? `${item.frameCount} quadro(s)` : item.codecId
         ? ADDITIONAL_OUTPUTS.find(({ id }) => id === item.codecId).label
         : item.outputFormat === 'image/png'
         ? 'Sem perda (lossless)'
@@ -309,6 +312,7 @@ function renderSelectedItem() {
   comparisonTools.update(item);
   framing.update(item);
   layoutEditor.update();
+  adaptiveEditor.update(item);
   restoration.update(item);
   updateColor();
   annotations.update(item);
@@ -407,6 +411,30 @@ function prepareItemPreview(item) {
 
 async function executeImage(item, mode, options, signal) {
   signal.throwIfAborted();
+  const run = (kind,opts) => {
+    const encode = async () => {
+      const result = await executeUncached(item,kind,opts,signal);
+      if (opts.journalism || (!opts.adaptive?.reuse && !opts.adaptive?.icc)) return result;
+      const { smallerSource, extractSRGB, attachSRGB } = await import('./core/source-preservation.js');
+      const output = await smallerSource(item.file,result,opts);
+      if (!opts.adaptive.icc || !['image/png','image/jpeg'].includes(output.format)) return output;
+      const profile = await extractSRGB(item.file);
+      if (!profile) return output;
+      const blob = await attachSRGB(output.blob,profile);
+      return { ...output, blob, size: blob.size, iccApplied: true };
+    };
+    return adaptiveEditor.cacheEnabled() && !VIDEO_INPUT_TYPES.has(item.mimeType)
+      ? resultCache.run(item.id,kind,opts,encode) : encode();
+  };
+  const result = await run(mode,options);
+  if (!options.capOriginal || result.blob.size <= item.file.size) return result;
+  const limited = withByteLimit({ mode,options },item.file.size);
+  const retry = await run(limited.mode,limited.options);
+  return { ...retry, retried: true };
+}
+
+async function executeUncached(item, mode, options, signal) {
+  signal.throwIfAborted();
   const isAnimation = ANIMATION_OUTPUTS.has(options.requestedFormat);
   const hasAnimationSource = isAnimation && ['image/gif', 'image/png', 'image/apng', 'image/webp'].includes(item.mimeType);
   const isVideo = VIDEO_INPUT_TYPES.has(item.mimeType);
@@ -474,6 +502,8 @@ journalism.addEventListener('change', () => {
     return;
   }
   const active = journalism.checked;
+  if (active) resultCache.clear();
+  for (const key of ['icc','reuse','cache']) document.getElementById('adaptive-' + key).disabled = active;
   for (const field of document.querySelectorAll('#tag-editor input, #tag-editor button')) field.disabled = active;
   tagField('hours').disabled = active || !tagField('camera').checked;
   document.getElementById('tag-editor').hidden = active;
@@ -527,6 +557,8 @@ async function compressAll({ items = state.items } = {}) {
   const cutoutFor = cutoutEditor.settings();
   const restoreFor = restoration.read();
   const effects = readEffects();
+  const adaptive = state.mode === 'preset' ? null : adaptiveEditor.read();
+  const capOriginal = state.mode !== 'preset' && adaptiveEditor.cap();
   const extraFormats = batch
     ? ['jpeg', 'webp', 'png', 'avif'].filter((format) => batchField(`extra-${format}`).checked)
       .map((format) => `image/${format}`)
@@ -560,7 +592,7 @@ async function compressAll({ items = state.items } = {}) {
         if (getSelectedItem() === item) els.downloadBtn.disabled = true;
         renderBatchGrid();
         const stamps = await editor.resolve(item, state.items.indexOf(item) + 1, privateMode);
-        const opts = { ...settings.options, steps: [...frameSteps, ...(settings.options.steps ?? []), ...effects], ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
+        const opts = { ...settings.options, adaptive, capOriginal, steps: [...frameSteps, ...(settings.options.steps ?? []), ...effects], ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
         if (privateMode || perturb) {
           opts.journalism = true;
           opts.steps = [...(opts.steps ?? []), { op: 'privacyNoise' }];
@@ -597,6 +629,9 @@ async function compressAll({ items = state.items } = {}) {
           }
         }
         signal.throwIfAborted();
+        if (capOriginal && outputs.some(output => output.blob.size > item.file.size)) {
+          throw new Error('Não foi possível manter o arquivo abaixo do tamanho original com estes ajustes.');
+        }
         item.dateShift = policy.hours;
         const cap = opts.preset?.maxBytes ?? opts.targetBytes;
         first.targetMissed = first.format !== 'application/zip' && Boolean(cap && first.blob.size > cap);
@@ -617,6 +652,7 @@ async function compressAll({ items = state.items } = {}) {
   state.recompressAfterJob = false;
   state.isProcessing = true;
   els.compressBtn.disabled = true;
+  const finishEstimate = adaptiveEditor.estimate(items);
   renderBatchGrid();
 
   try {
@@ -648,6 +684,7 @@ async function compressAll({ items = state.items } = {}) {
     await Promise.allSettled(historyWrites);
     await renderHistory();
   } finally {
+    finishEstimate();
     state.runner = null;
     state.isProcessing = false;
     els.compressBtn.disabled = false;
@@ -976,6 +1013,11 @@ for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPri
   input.addEventListener('change', scheduleAutoRecompress);
 }
 const { read: readEffects, updateColor } = bindEffects(scheduleAutoRecompress, getSelectedItem);
+const resultCache = createSessionCache();
+const adaptiveEditor = bindAdaptive(getSelectedItem, () => {
+  updateJpegBgVisibility();
+  scheduleAutoRecompress();
+}, resultCache);
 const layoutEditor = bindLayout(getSelectedItem, () => state.items, scheduleAutoRecompress);
 const framing = bindFraming(() => state.items, scheduleAutoRecompress);
 const restoration = bindRestoration(scheduleAutoRecompress);
@@ -1310,6 +1352,7 @@ document.getElementById('clear-session').addEventListener('click', () => {
   watchedFolder?.stop();
   watchedFolder = null;
   state.runner?.cancel();
+  resultCache.clear();
   stopSessionWorkers();
   clearArchiveParts();
   for (const item of state.items) revokeItemUrls(item);

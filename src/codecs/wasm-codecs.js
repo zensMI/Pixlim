@@ -76,13 +76,13 @@ export const avif = {
 };
 
 export const webp = {
-  async encode({ data, width, height }, { effort = 3 }) {
+  async encode({ data, width, height }, { effort = 3, lossless = true, quality = 82 }) {
     const encoder = await loadWebpEncoder();
     const { defaultOptions } = await import('../../public/codecs/webp/meta.js');
     const bytes = encoder.encode(data, width, height, {
-      ...defaultOptions, lossless: 1, quality: 100, exact: 1, method: Math.round(effort * 6 / 9)
+      ...defaultOptions, lossless: Number(lossless), quality: lossless ? 100 : quality, exact: Number(lossless), method: Math.round(effort * 6 / 9)
     });
-    if (!bytes?.length) throw new Error('Falha ao codificar WebP sem perda.');
+    if (!bytes?.length) throw new Error('Falha ao codificar WebP.');
     return bytes;
   }
 };

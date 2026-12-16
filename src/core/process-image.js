@@ -1,3 +1,4 @@
+import { perceptualEncode, prepareCanvas } from './adaptive.js';
 import { applyLayout } from '../pipeline/layout.js';
 import { restoreCanvas, sharpenCanvas } from '../pipeline/restoration.js';
 import { drawStamps } from '../pipeline/stamps.js';
@@ -45,10 +46,26 @@ async function encodeImage(bitmap, mode, options) {
     const { classifySceneHeuristic } = await import('../ai/vision.js');
     const sample = renderImage(source, 256, 256);
     const pixels = sample.getContext('2d').getImageData(0, 0, sample.width, sample.height);
-    requestedFormat = classifySceneHeuristic(pixels).recommendedFormat;
+    const { hasRealTransparency } = await import('../codecs/registry.js');
+    const scene = classifySceneHeuristic(pixels);
+    const strip = createCanvas(source.width, Math.min(256,source.height));
+    const ctx = strip.getContext('2d', { willReadFrequently: true });
+    let alpha = false;
+    ctx.globalCompositeOperation = 'copy';
+    for (let y = 0; y < source.height && !alpha; y += strip.height) {
+      const rows = Math.min(strip.height,source.height-y);
+      ctx.drawImage(source,0,y,source.width,rows,0,0,source.width,rows);
+      alpha = hasRealTransparency(ctx.getImageData(0,0,source.width,rows));
+    }
+    if (alpha) requestedFormat = scene.scene === 'logo' ? 'image/png' : 'image/webp';
+    else if (scene.scene === 'photo') requestedFormat = avifSupported ? 'image/avif'
+      : options.originalType === 'image/jpeg' ? 'image/jpeg' : 'image/webp';
+    else requestedFormat = 'image/webp';
   }
-  if (!avifSupported && (requestedFormat === 'image/avif' ||
-      (requestedFormat === 'original' && options.originalType === 'image/avif'))) {
+  const needsAvif = !avifSupported && (requestedFormat === 'image/avif' ||
+    (requestedFormat === 'original' && options.originalType === 'image/avif'));
+  const wasmAvif = needsAvif && (options.adaptive?.metric || options.adaptive?.wasm);
+  if (needsAvif && !wasmAvif) {
     const avif = ADDITIONAL_OUTPUTS.find(({ id }) => id === 'avif-wasm');
     try {
       return await encodeAdditionalFormat(source, mode, options, avif);
@@ -56,9 +73,16 @@ async function encodeImage(bitmap, mode, options) {
       if (error.code !== 'WASM_ADAPTER_NOT_LOADED') throw error;
     }
   }
-  const { format, fallbackUsed } = resolveOutputFormat(requestedFormat, options.originalType, avifSupported);
+  const { format, fallbackUsed } = resolveOutputFormat(requestedFormat, options.originalType, avifSupported || !!wasmAvif);
   const settings = { ...options, format };
-  const result = mode === 'target'
+  if (wasmAvif) settings.adaptive = { ...settings.adaptive, wasm: true };
+  const result = settings.adaptive?.metric
+    ? await perceptualEncode(source, mode, settings, (w,h) => {
+      const canvas = renderImage(source,w,h,format === 'image/jpeg' ? options.backgroundColor || '#ffffff' : null);
+      sharpenCanvas(canvas,options.sharpen,format);
+      return canvas;
+    }, canvasToBlob, createCanvas)
+    : mode === 'target'
     ? await compressToTarget(source, settings)
     : await compressImage(source, settings);
 
@@ -172,6 +196,7 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
   let canvas = renderImage(bitmap, Math.min(options.maxW ?? maxDimension, maxDimension),
     Math.min(options.maxH ?? maxDimension, maxDimension), background);
   sharpenCanvas(canvas, options.sharpen, codec.id);
+  prepareCanvas(canvas, codec.mimeType, options.adaptive);
   let encoded;
   let attempts = 0;
 
@@ -198,6 +223,7 @@ async function encodeAdditionalFormat(bitmap, mode, options, codec) {
     const scale = Math.min(0.85, Math.sqrt(options.targetBytes / encoded.bytes.length));
     canvas = renderImage(bitmap, Math.max(1, Math.floor(width * scale)), Math.max(1, Math.floor(height * scale)), background);
     sharpenCanvas(canvas, options.sharpen, codec.id);
+    prepareCanvas(canvas, codec.mimeType, options.adaptive);
   }
 
   const blob = new Blob([encoded.bytes], { type: encoded.mimeType });

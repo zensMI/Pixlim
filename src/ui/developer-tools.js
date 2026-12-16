@@ -79,7 +79,7 @@ export function bindDeveloperTools(panel, { getSelectedItem, getItems }) {
       const next = kind === 'base64-encode' || kind === 'base64-decode'
         ? await convertBase64(kind, fileList[0], field('encoded').value)
         : kind === 'svg'
-          ? await (await import('./svg-export.js')).exportSvg(fileList[0], field('svg-format').value)
+          ? await (await import('./svg-export.js')).exportSvg(fileList[0], field('svg-format').value, Number(field('svg-precision').value))
           : kind === 'budget'
           ? await budgetReport(fileList, Number(field('budget-page').value), Number(field('budget-image').value), field('network').value)
           : await runDeveloperJob({ kind, files: fileList, settings: readSettings() });

@@ -1,3 +1,4 @@
+import { prepareCanvas, encodeCandidate } from './adaptive.js';
 import { sharpenCanvas } from '../pipeline/restoration.js';
 import { calcSize, DEFAULT_MAX_DIMENSION } from './resizer.js';
 
@@ -40,7 +41,7 @@ export async function canvasToBlob(canvas, type, quality) {
 export function renderImage(bitmap, maxW = DEFAULT_MAX_DIMENSION, maxH = DEFAULT_MAX_DIMENSION, backgroundColor) {
   const { w, h } = calcSize(bitmap.width, bitmap.height, maxW, maxH);
   const canvas = createCanvas(w, h);
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { colorSpace: 'srgb' });
 
   ctx.imageSmoothingEnabled = true;
   ctx.imageSmoothingQuality = 'high';
@@ -70,14 +71,15 @@ export async function compressImage(
     maxH = DEFAULT_MAX_DIMENSION,
     format = 'image/webp',
     quality = 0.8,
-    sharpen,
+    sharpen, adaptive,
     backgroundColor = '#ffffff'
   } = {}
 ) {
   const canvas = renderImage(bitmap, maxW, maxH, format === 'image/jpeg' ? backgroundColor : null);
   sharpenCanvas(canvas, sharpen, format);
+  prepareCanvas(canvas, format, adaptive);
   const clampedQ = Math.min(1, Math.max(0, quality));
-  const blob = await canvasToBlob(canvas, format, clampedQ);
+  const blob = await encodeCandidate(canvas, format, clampedQ, adaptive, canvasToBlob);
 
   return { blob, width: canvas.width, height: canvas.height, quality: clampedQ };
 }
@@ -98,7 +100,7 @@ export async function compressToTarget(
     backgroundColor = '#ffffff',
     minQuality = 0.25,
     maxQuality = 0.95,
-    sharpen,
+    sharpen, adaptive,
     preserveDimensions = false
   }
 ) {
@@ -114,9 +116,10 @@ export async function compressToTarget(
   while (true) {
     const canvas = renderImage(bitmap, w, h, format === 'image/jpeg' ? backgroundColor : null);
     sharpenCanvas(canvas, sharpen, format);
+    prepareCanvas(canvas, format, adaptive);
     const encode = async (quality) => {
       attempts++;
-      const blob = await canvasToBlob(canvas, format, quality);
+      const blob = await encodeCandidate(canvas, format, quality, adaptive, canvasToBlob);
       return { blob, width: w, height: h, quality };
     };
     const finish = (result) => ({
@@ -128,6 +131,8 @@ export async function compressToTarget(
 
     const minimum = lossless || minQuality >= maxQuality ? maximum : await encode(minQuality);
     if (minimum.blob.size <= targetBytes) {
+      const closeEnough = result => adaptive?.tolerance > 0 && result.blob.size >= targetBytes * (1 - adaptive.tolerance);
+      if (closeEnough(minimum)) return finish(minimum);
       let best = minimum;
       let low = minQuality;
       let high = maxQuality;
@@ -135,6 +140,7 @@ export async function compressToTarget(
         const quality = (high + low) / 2;
         const candidate = await encode(quality);
         if (candidate.blob.size <= targetBytes) {
+          if (closeEnough(candidate)) return finish(candidate);
           best = candidate;
           low = quality;
         } else {

@@ -110,7 +110,7 @@ export async function decodeImage(file) {
 
   let bitmap;
   try {
-    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    bitmap = await createImageBitmap(file, { imageOrientation: 'from-image', colorSpaceConversion: 'default' });
   } catch {
     bitmap = await createImageBitmap(file);
   }
