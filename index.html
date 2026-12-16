@@ -222,6 +222,49 @@
               <div class="stat-sub" id="stat-quality-info">—</div>
             </div>
           </div>
+          <details class="batch-options" id="frame-panel">
+            <summary>Recorte e geometria</summary>
+            <small>Arraste sobre o original para recortar ou mova as alças. A prévia ao lado mostra o resultado antes dos outros efeitos. Em lote, comprima novamente para atualizar os arquivos.</small>
+            <div class="field-row batch-tools">
+              <label>Ferramenta<select class="select" id="frame-mode"><option value="crop">Recortar</option><option value="perspective">Perspectiva de quatro pontos</option></select></label>
+              <label>Proporção<select class="select" id="frame-ratio"><option value="">Livre</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:5">4:5</option><option value="3:4">3:4</option><option value="210:297">A4</option></select></label>
+              <label>Guia<select class="select" id="frame-guide"><option value="thirds">Terços</option><option value="gold">Proporção áurea</option><option value="grid">Grade 4×4</option><option value="center">Centro</option><option value="portrait">Cabeça e ombros</option><option value="">Sem guia</option></select></label>
+              <label>Máscara<select class="select" id="frame-shape"><option value="rect">Retângulo</option><option value="oval">Círculo ou oval</option><option value="star">Estrela</option><option value="hexagon">Hexágono</option><option value="squircle">Quadrado arredondado</option></select></label>
+              <label><input type="checkbox" id="frame-snap" checked> Atrair às bordas</label>
+              <label><input type="checkbox" id="frame-invert" > Apagar o interior</label>
+              <button type="button" class="chip-btn" id="frame-passport">Foto 3×4</button>
+              <button type="button" class="chip-btn" id="frame-detect">Detectar documento</button>
+              </div><div class="frame-stage"><canvas id="frame-source" aria-label="Área de recorte"></canvas><canvas id="frame-result" aria-label="Prévia da geometria"></canvas></div>
+              <p class="stat-sub" role="status" id="frame-status"></p><div class="field-row batch-tools">
+              <label>X<input class="input" type="number" min="0" max="100000" step="1" value="0" id="frame-x"></label>
+              <label>Y<input class="input" type="number" min="0" max="100000" step="1" value="0" id="frame-y"></label>
+              <label>Largura<input class="input" type="number" min="1" max="100000" step="1" value="0" id="frame-width"></label>
+              <label>Altura<input class="input" type="number" min="1" max="100000" step="1" value="0" id="frame-height"></label>
+              <label><input type="checkbox" id="frame-percent" > Coordenadas em %</label>
+              <button type="button" class="chip-btn" id="frame-left">↶ 90°</button>
+              <button type="button" class="chip-btn" id="frame-right">↷ 90°</button>
+              <label><input type="checkbox" id="frame-horizontal" > Espelhar horizontal</label>
+              <label><input type="checkbox" id="frame-vertical" > Espelhar vertical</label>
+              <label>Horizonte (°)<input class="input" type="number" min="-45" max="45" step="0.1" value="0" id="frame-angle"></label>
+              <label><input type="checkbox" id="frame-autoCrop" checked> Cortar cantos após girar</label>
+              <label>Inclinação X (°)<input class="input" type="number" min="-40" max="40" step="0.1" value="0" id="frame-skewX"></label>
+              <label>Inclinação Y (°)<input class="input" type="number" min="-40" max="40" step="0.1" value="0" id="frame-skewY"></label>
+              <label>Lente (barril / almofada)<input class="input" type="number" min="-1" max="1" step="0.01" value="0" id="frame-k1"></label>
+              <label>Bordas<select class="select" id="frame-trim"><option value="">Manter</option><option value="solid">Remover cor do canto</option><option value="alpha">Remover transparência</option><option value="black">Remover barras pretas</option><option value="center">Centralizar objeto</option></select></label>
+              <label>Tolerância<input class="input" type="number" min="0" max="255" step="1" value="12" id="frame-tolerance"></label>
+              </div><div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="frame-undo">Desfazer</button>
+              <button type="button" class="chip-btn" id="frame-redo">Refazer</button>
+              <button type="button" class="chip-btn" id="frame-reset">Redefinir</button>
+              <button type="button" class="chip-btn" id="frame-batch">Copiar proporções para o lote</button>
+              <label>Nome do recorte<input class="input" id="frame-name" maxlength="64"></label>
+              <button type="button" class="chip-btn" id="frame-save">Salvar ou substituir</button>
+              <label>Recortes locais<select class="select" id="frame-saved"></select></label>
+              <button type="button" class="chip-btn" id="frame-load">Carregar</button>
+              <button type="button" class="chip-btn" id="frame-delete">Excluir</button>
+              <button type="button" class="chip-btn" id="frame-cube">Panorama 360° original → 6 PNGs em ZIP</button>
+            </div>
+          </details>
           <details class="batch-options" id="restore-panel">
             <summary>Visualização de nitidez, retoques e pincéis</summary>
             <div class="field-row batch-tools">

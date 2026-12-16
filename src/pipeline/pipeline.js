@@ -1,3 +1,4 @@
+import { frameImage } from './framing.js';
 import { windowFrame, reflection, glitch, heatmap } from './styles.js';
 import { calcSize } from '../core/resizer.js';
 /**
@@ -117,6 +118,7 @@ function pickNum(params, ...keys) {
 
 const OPERATIONS = new Map([
   // Geometry
+  ['frameImage', frameImage],
   ['resize', (img, p) => resize(img, p)],
   ['resizeWithin', (img, p) => {
     const { w, h } = calcSize(img.width, img.height, p.width, p.height);

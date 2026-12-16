@@ -1,6 +1,6 @@
 import { restoreCanvas, sharpenCanvas } from '../pipeline/restoration.js';
 import { drawStamps } from '../pipeline/stamps.js';
-import { canvasToBlob, compressImage, compressToTarget, renderImage } from './compressor.js';
+import { createCanvas, canvasToBlob, compressImage, compressToTarget, renderImage } from './compressor.js';
 import { detectAvifSupport, resolveOutputFormat } from './converter.js';
 import { calcSize, DEFAULT_MAX_DIMENSION } from './resizer.js';
 import { ANIMATION_OUTPUTS, EXTENDED_CODEC_FORMATS, LOCAL_RASTER_FORMATS } from '../codecs/formats.js';
@@ -101,14 +101,35 @@ async function processPreset(bitmap, options) {
 async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps, cutout, restore }) {
   const { runPipeline } = await import('../pipeline/pipeline.js');
   const swapsAxes = rotation % 180 !== 0;
-  const source = renderImage(bitmap, swapsAxes ? maxH : maxW, swapsAxes ? maxW : maxH);
+  // Source-coordinate framing precedes all output limits and rotations.
+  let source;
+  const operations = [];
+  if (steps[0]?.op === 'frameImage') {
+    const [frame, ...rest] = steps;
+    steps = rest;
+    const { box, invert } = frame;
+    if (box && !invert) {
+      const x = Math.min(bitmap.width - 1, Math.round(box.x * bitmap.width));
+      const y = Math.min(bitmap.height - 1, Math.round(box.y * bitmap.height));
+      const width = Math.max(1, Math.min(bitmap.width - x, Math.round(box.width * bitmap.width)));
+      const height = Math.max(1, Math.min(bitmap.height - y, Math.round(box.height * bitmap.height)));
+      source = createCanvas(width, height);
+      source.getContext('2d').drawImage(bitmap, x, y, width, height, 0, 0, width, height);
+    } else source = renderImage(bitmap, bitmap.width, bitmap.height);
+    const maskOnly = box && !invert;
+    if (!maskOnly || frame.shape !== 'rect' || frame.trim || frame.horizontal || frame.vertical ||
+        frame.turn || frame.angle || frame.skewX || frame.skewY || frame.k1) {
+      operations.push({ ...frame, box: maskOnly ? { x: 0, y: 0, width: 1, height: 1 } : box });
+    }
+  } else source = renderImage(bitmap, swapsAxes ? maxH : maxW, swapsAxes ? maxW : maxH);
   async function finish() {
     if (!cutout) return drawStamps(await restoreCanvas(source, restore), stamps);
     const { applyCutout } = await import('../pipeline/cutout.js');
     return drawStamps(await restoreCanvas(await applyCutout(source, cutout), restore), stamps);
   }
-  if (!rotation && !steps.length) return finish();
-  const operations = rotation ? [{ op: 'rotate90', steps: rotation / 90 }, ...steps] : steps;
+  if (rotation) operations.push({ op: 'rotate90', steps: rotation / 90 });
+  operations.push(...steps);
+  if (!operations.length) return finish();
   const edited = runPipeline(source, operations);
   source.width = edited.width;
   source.height = edited.height;

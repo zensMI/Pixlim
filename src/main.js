@@ -1,3 +1,4 @@
+import { bindFraming } from './ui/framing.js';
 import { bindEffects } from './ui/effects.js';
 import { bindRestoration } from './ui/restoration.js';
 import { bindCutoutEditor } from './ui/cutout-editor.js';
@@ -304,6 +305,7 @@ function renderSelectedItem() {
 
   tagField('lossless').disabled = journalism.checked || item.mimeType !== 'image/jpeg';
   comparisonTools.update(item);
+  framing.update(item);
   restoration.update(item);
   updateColor();
   annotations.update(item);
@@ -544,18 +546,18 @@ async function compressAll({ items = state.items } = {}) {
     return;
   }
   const jobs = new Map(items.map((item) => [item.id, {
-    item, settings: withByteLimit(item.settings ?? workflowSettings(item) ?? readOptions(item), target)
+    item, frameSteps: framing.read(item), settings: withByteLimit(item.settings ?? workflowSettings(item) ?? readOptions(item), target)
   }]));
   const historyWrites = [];
   const runner = createBatchWorkflowRunner({
     stepHandlers: {
       async encode(_state, _step, entry, signal) {
-        const { item, settings } = jobs.get(entry.id);
+        const { item, settings, frameSteps } = jobs.get(entry.id);
         item.status = 'processing';
         if (getSelectedItem() === item) els.downloadBtn.disabled = true;
         renderBatchGrid();
         const stamps = await editor.resolve(item, state.items.indexOf(item) + 1, privateMode);
-        const opts = { ...settings.options, steps: [...(settings.options.steps ?? []), ...effects], ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
+        const opts = { ...settings.options, steps: [...frameSteps, ...(settings.options.steps ?? []), ...effects], ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
         if (privateMode || perturb) {
           opts.journalism = true;
           opts.steps = [...(opts.steps ?? []), { op: 'privacyNoise' }];
@@ -969,6 +971,7 @@ for (const input of [els.rotation, els.cropRatio, els.imageEffect, els.targetPri
   input.addEventListener('change', scheduleAutoRecompress);
 }
 const { read: readEffects, updateColor } = bindEffects(scheduleAutoRecompress, getSelectedItem);
+const framing = bindFraming(() => state.items, scheduleAutoRecompress);
 const restoration = bindRestoration(scheduleAutoRecompress);
 const cutoutEditor = bindCutoutEditor({
   getItems: () => state.items,
@@ -1087,6 +1090,7 @@ function removeBatchItems(items) {
     updateContext(null, null);
     imageAnalysis.reset();
     cutoutEditor.update(null);
+    framing.update(null);
     restoration.update(null);
     updateColor();
     annotations.update(null);

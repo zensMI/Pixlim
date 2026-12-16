@@ -775,3 +775,52 @@ describe('local tone mapping and imported color tables', () => {
     assert.deepEqual(dehaze(img, 0), img);
   });
 });
+
+import { frameImage, detectDocument, cubeFace } from '../src/pipeline/framing.js';
+
+describe('original-coordinate framing', () => {
+  it('uses complementary alpha for normal and inverted masks', () => {
+    const img = makeSolidImage(35, 31);
+    for (const shape of ['star', 'hexagon', 'oval', 'squircle']) {
+      const normal = crop(img, { shape });
+      const inverse = crop(img, { shape, invert: true });
+      assert.equal(normal.data[3], 0);
+      assert.equal(getPixel(normal, 17, 15)[3], 255);
+      for (let i = 3; i < normal.data.length; i += 4) assert.equal(normal.data[i] + inverse.data[i], 255);
+    }
+  });
+
+  it('centers the visible bounding box and strips black bars', () => {
+    const img = makeSolidImage(20, 12, [0,0,0,0]);
+    for (let y = 1; y < 5; y++) for (let x = 2; x < 8; x++) img.data.set([255,255,255,255], 4*(y*20+x));
+    const centered = frameImage(img, { trim: 'center' });
+    assert.equal(getPixel(centered, 7, 4)[3], 255);
+    assert.equal(getPixel(centered, 6, 4)[3], 0);
+    for (let i = 3; i < img.data.length; i += 4) img.data[i] = 255;
+    const trimmed = frameImage(img, { trim: 'black', tolerance: 10 });
+    assert.deepEqual([trimmed.width, trimmed.height], [6,4]);
+  });
+
+  it('finds a slanted page and rejects crossed corners', () => {
+    const img = makeSolidImage(100, 100, [15,15,15,255]);
+    for (let y = 10; y <= 80; y++) for (let x = 15; x <= 70; x++) {
+      img.data.set([235,235,235,255], 4*(y*100+x+Math.floor(y/5)));
+    }
+    const points = detectDocument(img);
+    assert.deepEqual(points.map(pair => pair.map(v => Math.round(v*99))), [[17,10],[72,10],[86,80],[31,80]]);
+    assert.equal(frameImage(img, { points }).width, 56);
+    assert.throws(() => frameImage(img, { points: [points[0], points[2], points[1], points[3]] }));
+  });
+
+  it('orients cube centers using longitude, latitude and a wrapped back seam', () => {
+    const img = makeSolidImage(12,6);
+    for (let y=0; y<6; y++) for (let x=0; x<12; x++) img.data.set([x*20,y*20,0,255],4*(12*y+x));
+    const center = face => getPixel(cubeFace(img,face,3),1,1).slice(0,2);
+    assert.deepEqual(center('px'), [170,50]);
+    assert.deepEqual(center('nx'), [50,50]);
+    assert.deepEqual(center('pz'), [110,50]);
+    assert.deepEqual(center('nz'), [110,50]);
+    assert.equal(center('py')[1], 0);
+    assert.equal(center('ny')[1], 100);
+  });
+});

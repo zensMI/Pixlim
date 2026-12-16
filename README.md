@@ -189,3 +189,13 @@ O painel **Cor e luz** mostra uma prévia do original com a receita de filtros e
 Nas curvas, selecione RGB ou um canal, arraste os pontos e clique duas vezes para remover um ponto interno. Para neutralizar uma dominante, selecione o conta-gotas e clique em uma área que deveria ser cinza ou branca. A receita guarda os ganhos dos canais e os aplica a todo o lote. A importação de LUT aceita arquivos locais .cube de uma ou três dimensões. A tabela acompanha a receita salva e pode exceder a cota de armazenamento do navegador.
 
 Execute `python tests/browser_color.py` para conferir a prévia, o histograma e os pixels exportados offline.
+
+### Recorte e geometria
+
+Abra **Recorte e geometria** e arraste no original ou informe X, Y, largura e altura em pixels ou porcentagens. A seleção acontece antes dos limites de exportação e da rotação geral. Para um círculo, combine a proporção 1:1 com a máscara oval. Use PNG ou WebP com transparência para preservar a área apagada.
+
+O histórico de recorte pertence a cada imagem da sessão. **Copiar proporções para o lote** replica a seleção e as transformações usando coordenadas relativas em cada original. Os presets locais também guardam essas coordenadas. Em imagens com proporções diferentes, o formato da seleção pode mudar. A prévia estima as dimensões após operações como remoção de bordas ou inclinação. A exportação ainda respeita os limites de tamanho configurados.
+
+Para documentos, prefira uma folha clara sobre fundo escuro. Confira os quatro cantos detectados e arraste as alças se necessário. A guia de foto 3×4 ajuda no enquadramento. A conversão de panoramas usa o original equiretangular completo, idealmente 2:1, e gera as faces px, nx, py, ny, pz e nz em um ZIP de PNGs.
+
+Execute `python tests/browser_framing.py` para verificar seleção por arraste, histórico, recortes relativos, máscaras, documentos, cubemap e coordenadas exatas offline.

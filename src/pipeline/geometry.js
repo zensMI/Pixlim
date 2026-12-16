@@ -275,37 +275,14 @@ export function crop(img, opts = {}) {
   const ch = clamp(rh, 1, img.height - cy);
   const bg = parseColor(background);
 
-  if (invert) {
-    const out = createImageData(img.width, img.height, new Uint8ClampedArray(img.data));
-    for (let py = cy; py < cy + ch; py++) {
-      for (let px = cx; px < cx + cw; px++) {
-        const idx = (py * img.width + px) * 4;
-        out.data[idx] = bg[0];
-        out.data[idx + 1] = bg[1];
-        out.data[idx + 2] = bg[2];
-        out.data[idx + 3] = bg[3];
-      }
-    }
-    return out;
-  }
-
-  const out = createImageData(cw, ch);
-  const halfW = cw / 2;
-  const halfH = ch / 2;
-
+  const out = invert ? createImageData(img.width, img.height, new Uint8ClampedArray(img.data)) : createImageData(cw, ch);
   for (let py = 0; py < ch; py++) {
     for (let px = 0; px < cw; px++) {
-      let inside = true;
-      if (shape === 'circle' || shape === 'oval') {
-        const nx = (px + 0.5 - halfW) / halfW;
-        const ny = (py + 0.5 - halfH) / halfH;
-        inside = nx * nx + ny * ny <= 1;
-      } else if (shape === 'squircle') {
-        const nx = Math.abs(px + 0.5 - halfW) / halfW;
-        const ny = Math.abs(py + 0.5 - halfH) / halfH;
-        inside = nx ** 4 + ny ** 4 <= 1;
+      const inside = shape === 'rect' || withinMask(shape, (2 * px + 1) / cw - 1, (2 * py + 1) / ch - 1);
+      if (invert) {
+        if (inside) out.data.set(bg, ((cy + py) * img.width + cx + px) * 4);
+        continue;
       }
-
       const dstIdx = (py * cw + px) * 4;
       if (!inside) {
         out.data[dstIdx] = bg[0];
@@ -1037,4 +1014,17 @@ export function dropShadow(img, opts = {}) {
     }
   }
   return out;
+}
+
+function withinMask(shape, x, y) {
+  if (shape === 'circle' || shape === 'oval') return x * x + y * y <= 1;
+  if (shape === 'squircle') return x ** 4 + y ** 4 <= 1;
+  if (shape === 'hexagon') return Math.abs(x) + .5 * Math.abs(y) <= 1;
+  if (shape === 'star') {
+    const a = Math.PI / 5;
+    const t = Math.abs(((Math.atan2(x, -y) + 11 * a) % (2 * a)) - a);
+    const inner = .42;
+    return Math.hypot(x, y) * (Math.sin(t) + inner * Math.sin(a - t)) <= inner * Math.sin(a);
+  }
+  return true;
 }
