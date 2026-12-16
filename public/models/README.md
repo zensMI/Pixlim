@@ -19,3 +19,8 @@ O arquivo LICENSE-RealESRGAN contém a licença BSD de três cláusulas.
 O arquivo depth-small.onnx corresponde ao modelo quantizado
 [Depth Anything V2 Small](https://huggingface.co/onnx-community/depth-anything-v2-small/blob/main/onnx/model_quantized.onnx).
 O modelo usa a licença Apache 2.0, cujo texto está em LICENSE-U2Net.
+
+O arquivo orientation-small.onnx é a versão ONNX quantizada de
+[tinylens/image-orientation-small](https://huggingface.co/tinylens/image-orientation-small),
+sob Apache 2.0 (texto em LICENSE-U2Net). O modelo recebe a imagem RGB
+redimensionada para caber em 224 × 224, com preenchimento cinza.

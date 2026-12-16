@@ -301,3 +301,15 @@ O modo retrato mantém em foco os planos acima do percentual escolhido.
 O raio controla a intensidade máxima do desfoque em pixels. A imagem
 enquadrada é analisada a cada exportação, inclusive em lote. Confira
 contornos finos e reflexos, onde o modelo pode confundir os planos.
+
+### Orientação pelo conteúdo
+
+Em Recorte e geometria, baixe o modelo de orientação. Selecione uma imagem
+ou o lote inteiro e use Detectar e corrigir. A análise local considera
+quatro orientações em passos de 90° após a leitura normal do EXIF. O
+Pixlim preserva a orientação atual quando a confiança é inferior a 70%.
+Cancelar interrompe a análise sem aplicar correções parciais.
+
+A correção é individual, vem antes do recorte e pode ser desfeita.
+Revise o resultado, especialmente se já havia um recorte manual ou giro
+adicional. Em lote, clique em Comprimir Lote para gerar os novos arquivos.

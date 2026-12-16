@@ -128,6 +128,12 @@ export async function runFingerprintJob(file) {
   return imageFingerprint(file);
 }
 
+export async function runOrientationJob(file, signal) {
+  if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'orientation', file }, [], signal);
+  const { detectOrientation } = await import('../ai/orientation.js');
+  return detectOrientation(file);
+}
+
 export async function runDepthJob(file, bits, signal) {
   if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'depth', file, bits }, [], signal);
   const { depthPng } = await import('../ai/depth.js');

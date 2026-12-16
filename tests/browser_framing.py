@@ -2,6 +2,7 @@
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from os import environ
 from io import BytesIO
 from zipfile import ZipFile
 import cv2
@@ -10,7 +11,7 @@ from shutil import which
 from threading import Thread
 from playwright.sync_api import sync_playwright
 
-handler = partial(SimpleHTTPRequestHandler, directory=str(Path(__file__).resolve().parents[1]))
+handler = partial(SimpleHTTPRequestHandler, directory=environ.get("PIXLIM_TEST_ROOT", str(Path(__file__).resolve().parents[1])))
 with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright() as pw:
     Thread(target=server.serve_forever, daemon=True).start()
     browser = pw.chromium.launch(executable_path=which("chromium"))
@@ -86,6 +87,17 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     page.click('#tab-dimension')
     page.fill('#max-width','80')
     page.fill('#max-height','80')
+    # A delayed canvas paint must not overwrite the next coordinate being typed.
+    assert page.evaluate("""async () => {
+        const guide = document.querySelector('#frame-guide');
+        guide.dispatchEvent(new Event('change'));
+        const x = document.querySelector('#frame-x');
+        x.focus();
+        x.value = '39';
+        x.dispatchEvent(new Event('input'));
+        await new Promise(requestAnimationFrame);
+        return x.value;
+    }""") == '39'
     for field, value in [('x','40'),('y','20'),('width','75'),('height','55')]:
         page.fill('#frame-' + field, value)
         page.press('#frame-' + field, 'Tab')

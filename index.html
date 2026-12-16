@@ -265,6 +265,21 @@
             <summary>Recorte e geometria</summary>
             <small>Arraste sobre o original para recortar ou mova as alças. A prévia ao lado mostra o resultado antes dos outros efeitos. Em lote, comprima novamente para atualizar os arquivos.</small>
             <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="orientation-install" disabled>Baixar IA de orientação</button>
+              <button type="button" class="chip-btn" id="orientation-delete" disabled>Remover modelo</button>
+              <span id="orientation-model" role="status"></span>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Orientação pelo conteúdo
+                <select class="select" id="orientation-scope">
+                  <option value="single">Imagem selecionada</option><option value="all">Lote inteiro</option>
+                </select>
+              </label>
+              <button type="button" id="orientation-run" class="chip-btn" disabled>Detectar e corrigir</button>
+              <span id="orientation-result" role="status"></span>
+            </div>
+            <small>O giro automático vem antes do recorte. Abaixo de 70% de confiança, a orientação é mantida. Confira o enquadramento antes de comprimir.</small>
+            <div class="field-row batch-tools">
               <label>Ferramenta<select class="select" id="frame-mode"><option value="crop">Recortar</option><option value="perspective">Perspectiva de quatro pontos</option></select></label>
               <label>Proporção<select class="select" id="frame-ratio"><option value="">Livre</option><option value="1:1">1:1</option><option value="4:3">4:3</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:5">4:5</option><option value="3:4">3:4</option><option value="3:2">3:2</option><option value="21:9">21:9</option><option value="210:297">A4</option></select></label>
               <label>Guia<select class="select" id="frame-guide"><option value="thirds">Terços</option><option value="gold">Proporção áurea</option><option value="grid">Grade 4×4</option><option value="center">Centro</option><option value="portrait">Cabeça e ombros</option><option value="">Sem guia</option></select></label>

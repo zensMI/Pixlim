@@ -646,10 +646,12 @@ async function compressAll({ items = state.items } = {}) {
         item.dateShift = policy.hours;
         const cap = opts.preset?.maxBytes ?? opts.targetBytes;
         first.targetMissed = first.format !== 'application/zip' && Boolean(cap && first.blob.size > cap);
-        if (framing.read(item)[0]?.privacy && !frameSteps[0]?.privacy) {
-          throw new Error('Pixelização ativada durante o processamento. Comprima novamente.');
+        const currentFrame = framing.read(item)[0];
+        if (currentFrame?.privacy && (!frameSteps[0]?.privacy || currentFrame.orientation !== frameSteps[0].orientation)) {
+          throw new Error('Pixelização ou orientação alterada durante o processamento. Comprima novamente.');
         }
         item.facePrivacy = Boolean(frameSteps[0]?.privacy);
+        item.processedOrientation = frameSteps[0]?.orientation;
         commitItemOutputs(item, outputs);
         if (first.fallbackUsed) showToast('AVIF indisponível. A saída foi convertida para WebP.', 'warning');
         if (!privateMode) historyWrites.push(saveHistoryEntry({
@@ -1046,7 +1048,8 @@ const layoutEditor = bindLayout(getSelectedItem, () => state.items, scheduleAuto
 const framing = bindFraming(() => state.items, () => {
   let invalidated = false;
   for (const item of state.items) {
-    if (!item.outputBlob || item.facePrivacy || !framing.read(item)[0]?.privacy) continue;
+    const frame = framing.read(item)[0];
+    if (!item.outputBlob || !frame?.privacy || (item.facePrivacy && item.processedOrientation === frame.orientation)) continue;
     if (item.outputUrl) releaseSessionUrl(item.outputUrl);
     if (item.thumbnailUrl) releaseSessionUrl(item.thumbnailUrl);
     Object.assign(item, {

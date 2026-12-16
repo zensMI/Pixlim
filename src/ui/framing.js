@@ -2,14 +2,16 @@ import { focusBox, frontalFaces } from '../ai/framing.js';
 import { cubeFace, cubeFaces, detectDocument, frameImage, quadSize, validQuad } from '../pipeline/framing.js';
 import { createZipBlob } from '../core/zip.js';
 import { downloadBlob } from '../utils/download.js';
-import { runDecodeJob } from '../core/worker-client.js';
+import { bindModel } from './models.js';
+import { rotate90 } from '../pipeline/geometry.js';
+import { runDecodeJob, runOrientationJob } from '../core/worker-client.js';
 import { canvasToBlob, renderImage } from '../core/compressor.js';
 
 const el = key => document.getElementById('frame-' + key);
 const full = () => ({ x: 0, y: 0, width: 1, height: 1 });
 const corners = ({ x, y, width, height }) => [[x,y],[x+width,y],[x+width,y+height],[x,y+height]];
 const initial = () => ({
-  focus: '', privacy: false, box: full(), points: null, turn: 0, ratio: '', shape: 'rect', trim: '', tolerance: 12,
+  orientation: 0, focus: '', privacy: false, box: full(), points: null, turn: 0, ratio: '', shape: 'rect', trim: '', tolerance: 12,
   horizontal: false, vertical: false, invert: false, autoCrop: true, angle: 0, k1: 0, skewX: 0, skewY: 0
 });
 const clamp = n => Math.min(1, Math.max(0, n));
@@ -22,6 +24,10 @@ export function bindFraming(items, change) {
   const axes = Object.keys(full());
   let active, image, w, h, drag, revision = 0, pending, presets = new Map();
   let config = initial();
+  let original, applied, sourceWidth, sourceHeight;
+  const orientation = id => document.getElementById('orientation-' + id);
+  const orientationField = id => id === 'panel' ? panel : orientation(id);
+  bindModel(orientationField, change, 'panel', 'scope', 'orientation-small.onnx', 'Orientação', orientation('run'));
   const status = text => { el('status').textContent = text; };
   function history(item) {
     if (!histories.has(item)) histories.set(item, { past: [], current: initial(), future: [] });
@@ -43,6 +49,13 @@ export function bindFraming(items, change) {
     if (!active) return;
     const log = history(active);
     config = { ...initial(), ...structuredClone(log.current) };
+    if (original && applied !== config.orientation) {
+      applied = config.orientation;
+      image = applied ? rotate90(original, applied) : original;
+      [w,h] = applied % 2 ? [sourceHeight,sourceWidth] : [sourceWidth,sourceHeight];
+      canvas.width = image.width;
+      canvas.height = image.height;
+    }
     if (config.focus && image) refocus();
     for (const k of fields) {
       const input = el(k);
@@ -109,16 +122,10 @@ export function bindFraming(items, change) {
       }
       ctx.stroke();
     }
-    for (const k of axes) {
-      const input = el(k);
-      input.step = el('percent').checked ? 'any' : 1;
-      input.min = ['x','y'].includes(k) ? 0 : el('percent').checked ? .001 : 1;
-      input.max = unit(k);
-      input.value = +((box[k] * unit(k)).toFixed(el('percent').checked ? 4 : 0));
-    }
     try {
       const faces = config.privacy || config.focus === 'face' ? frontalFaces(image) : [];
       const notes = [];
+      if (config.orientation) notes.push('Correção automática · ' + config.orientation*90 + '° no sentido horário.');
       if (config.focus === 'face' || config.privacy) {
         notes.push('Rostos frontais detectados na prévia · ' + faces.length + '.');
         if (config.focus === 'face' && !faces.length) notes.push('Recorte pelo assunto principal.');
@@ -146,15 +153,24 @@ export function bindFraming(items, change) {
     } catch (error) { status(error.message); }
   }
   function draw() {
+    if (!panel.open || !image) return;
+    const box = config.box;
+    for (const k of axes) {
+      const input = el(k);
+      input.step = el('percent').checked ? 'any' : 1;
+      input.min = ['x','y'].includes(k) ? 0 : el('percent').checked ? .001 : 1;
+      input.max = unit(k);
+      input.value = +((box[k] * unit(k)).toFixed(el('percent').checked ? 4 : 0));
+    }
     cancelAnimationFrame(pending);
     pending = requestAnimationFrame(paint);
   }
 
   async function update(item) {
-    if (item === active && image && panel.open && w === item.width && h === item.height) return;
+    if (item === active && image && panel.open && sourceWidth === item.width && sourceHeight === item.height) return;
     active = item;
     const token = ++revision;
-    drag = image = null;
+    drag = image = original = applied = null;
     canvas.width = result.width = 0;
     if (!panel.open || !item?.originalUrl) return;
     const img = new Image();
@@ -170,11 +186,56 @@ export function bindFraming(items, change) {
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      sourceWidth = w;
+      sourceHeight = h;
+      original = ctx.getImageData(0, 0, canvas.width, canvas.height);
       sync();
     } catch { if (revision === token) status('Imagem indisponível para recorte.'); }
   }
   panel.ontoggle = () => update(active);
+  let detection;
+  orientation('run').onclick = async () => {
+    if (detection) { detection.abort(); return; }
+    if (!active) return;
+    const list = orientation('scope').value === 'all' ? [...items()] : [active];
+    const output = orientation('result');
+    detection = new AbortController();
+    const { signal } = detection;
+    orientation('run').textContent = 'Cancelar detecção';
+    const corrections = new Map();
+    let rotated = 0, uncertain = 0, failed = 0, confidence;
+    try {
+      for (const [index,item] of list.entries()) {
+        if (signal.aborted || !items().includes(item)) break;
+        output.textContent = 'Analisando ' + (index+1) + ' de ' + list.length;
+        try {
+          const result = await runOrientationJob(item.svgImport ? item.originalPreview : item.file, signal);
+          if (signal.aborted || !items().includes(item)) break;
+          confidence = Math.round(result.confidence * 100);
+          if (!result.accepted) { uncertain++; continue; }
+          if (result.turns) rotated++;
+          corrections.set(item, result.turns);
+        } catch {
+          if (!signal.aborted) failed++;
+        }
+      }
+      if (signal.aborted || !list.every(item => items().includes(item))) {
+        output.textContent = 'Detecção cancelada. Nenhuma correção aplicada.';
+        return;
+      }
+      for (const [item,turns] of corrections) {
+        record(item, { ...history(item).current, orientation: turns });
+      }
+      if (corrections.has(active)) sync();
+      output.textContent =
+        'Giros automáticos · ' + rotated + ' · Incertas · ' + uncertain + ' · Falhas · ' + failed +
+        (list.length === 1 && confidence !== undefined ? ' · Confiança de ' + confidence + '%' : '');
+      if (corrections.size) change();
+    } finally {
+      detection = null;
+      orientation('run').textContent = 'Detectar e corrigir';
+    }
+  };
   function ratio() {
     if (!config.ratio) return 0;
     const [a,b] = config.ratio.split(':').map(Number);
@@ -248,7 +309,7 @@ export function bindFraming(items, change) {
   el('right').onclick = () => { config.turn = (config.turn+1)%4; commit(); };
   el('reset').onclick = () => { config = initial(); commit(); };
   el('batch').onclick = () => {
-    for (const item of items()) record(item, config);
+    for (const item of items()) record(item, { ...config, orientation: history(item).current.orientation || 0 });
     change();
     status('Enquadramento copiado para ' + items().length + ' imagens.');
   };
@@ -319,11 +380,11 @@ export function bindFraming(items, change) {
   el('save').onclick = () => {
     const name = el('name').value.trim();
     if (!name) return status('Dê um nome ao recorte.');
-    presets.set(name, structuredClone(config));
+    presets.set(name, structuredClone({ ...config, orientation: 0 }));
     refresh(true);
     el('saved').value = name;
   };
-  el('load').onclick = () => { config = structuredClone(presets.get(el('saved').value)); commit(); };
+  el('load').onclick = () => { config = { ...structuredClone(presets.get(el('saved').value)), orientation: config.orientation }; commit(); };
   el('delete').onclick = () => { presets.delete(el('saved').value); refresh(true); };
   el('cube').onclick = async () => {
     if (!active) return;

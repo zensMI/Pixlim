@@ -4,6 +4,11 @@ self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'orientation') {
+      const { detectOrientation } = await import('../ai/orientation.js');
+      self.postMessage({ id, ok: true, ...await detectOrientation(event.data.file) });
+      return;
+    }
     if (event.data.action === 'depth') {
       const { depthPng } = await import('../ai/depth.js');
       const blob = await depthPng(event.data.file, event.data.bits);

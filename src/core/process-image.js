@@ -154,6 +154,10 @@ async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps
   if (steps[0]?.op === 'frameImage') {
     const [originalFrame, ...rest] = steps;
     const frame = { ...originalFrame };
+    if (frame.orientation) {
+      const { orientBitmap } = await import('../ai/orientation.js');
+      bitmap = orientBitmap(bitmap, frame.orientation);
+    }
     if (frame.focus || frame.privacy) {
       const { focusBox, frontalFaces } = await import('../ai/framing.js');
       const sample = renderImage(bitmap, 600, 600);
