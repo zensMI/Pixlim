@@ -1152,11 +1152,34 @@
           <div id="batch-distribution"></div>
           <small>Compara o original com a saída principal de cada imagem concluída.</small>
         </details>
+        <details class="batch-options" id="quality-panel">
+          <summary>Escolher fotos de uma sequência</summary>
+          <div class="field-row batch-tools">
+            <button id="quality-install" type="button" class="chip-btn" disabled>Baixar IA de avaliação</button>
+            <button id="quality-delete" type="button" class="chip-btn" disabled>Remover modelo</button>
+            <span id="quality-model" role="status"></span>
+          </div>
+          <div class="field-row batch-tools">
+            <label>Comparar
+              <select id="quality-scope" class="select">
+                <option value="all">Lote inteiro</option>
+                <option value="group">Cada grupo de fotos parecidas</option>
+              </select>
+            </label>
+            <button id="quality-run" type="button" class="chip-btn" disabled>Avaliar originais</button>
+            <label><input type="checkbox" id="quality-best"> Mostrar só sugestões</label>
+          </div>
+          <small>A nota combina 70% de estética estimada pelo NIMA e 30% de nitidez. Para comparar sequências distintas, use Agrupar parecidas. Suas avaliações manuais são preservadas.</small>
+          <p id="quality-status" role="status"></p>
+        </details>
         <div class="field-row batch-tools">
           <label>Ordem
             <select id="batch-sort" class="select">
               <option value="">Ordem da fila</option><option value="name:asc">Nome</option>
               <option value="originalSize:desc">Tamanho original</option><option value="savingsPercent:desc">Economia</option>
+              <option value="quality:desc">Melhor combinação</option>
+              <option value="aesthetic:desc">Estética</option>
+              <option value="sharpness:desc">Nitidez</option>
               <option value="dimensions:desc">Dimensões</option><option value="status:asc">Status</option>
             </select>
           </label>

@@ -4,6 +4,11 @@ self.onmessage = async (event) => {
   const { id, bitmap, mode, options } = event.data;
 
   try {
+    if (event.data.action === 'photo-quality') {
+      const { assessPhoto } = await import('../ai/photo-quality.js');
+      self.postMessage({ id, ok: true, ...await assessPhoto(event.data.file) });
+      return;
+    }
     if (event.data.action === 'semantic') {
       const { semanticJob } = await import('../ai/semantic.js');
       self.postMessage({ id, ok: true, ...await semanticJob(event.data.request) });

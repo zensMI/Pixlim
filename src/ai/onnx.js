@@ -1,4 +1,5 @@
 export const assets = {
+  'nima.onnx': { bytes: 12867270, sha256: 'c58b0c39b5b8f752b1b0ebf10e07e48406780ce3bf9d4647f8c43898748fe69c' },
   'tinyclip.json': { bytes: 3642073, sha256: '6d9109cc838977f3ca94a379eec36aecc7c807e1785cd729660ca2fc0171fb35' },
   'tinyclip.onnx': { bytes: 24281512, sha256: '10921310ddef06557ec1598d1260470a0a4db53f70ffe0deb60b946dcad6d27a' },
   'orientation-small.onnx': { bytes: 22143909, sha256: 'df53b42101d5b9eaf9acbfb88b82aed9ea491118c2f81b981571f971ceb0ee3c' },

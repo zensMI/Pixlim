@@ -128,6 +128,12 @@ export async function runFingerprintJob(file) {
   return imageFingerprint(file);
 }
 
+export async function runPhotoAssessment(file, signal) {
+  if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'photo-quality', file }, [], signal);
+  const { assessPhoto } = await import('../ai/photo-quality.js');
+  return assessPhoto(file);
+}
+
 export async function runSemanticJob(request, signal) {
   if (canUseWorker()) return postJob({ id: ++jobCounter, action: 'semantic', request }, [], signal);
   const { semanticJob } = await import('../ai/semantic.js');

@@ -1,3 +1,7 @@
+import { bindModel } from './models.js';
+import { recommendations } from '../ai/photo-quality.js';
+import { runPhotoAssessment } from '../core/worker-client.js';
+import { VIDEO_INPUT_TYPES } from '../core/decoder.js';
 import { readMetadata } from '../analysis/metadata.js';
 import { filterBatchItems, sortBatchItems } from '../batch/workflow-runner.js';
 import { calcSavingsPercent, formatBytes } from '../utils/format-bytes.js';
@@ -86,6 +90,40 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
   let page = 0;
   let rank = null;
   let visibleItems = [];
+  const quality = id => document.getElementById('quality-' + id);
+  const scope = quality('scope'), best = quality('best'), evaluate = quality('run');
+  const assessmentStatus = quality('status');
+  let assessment;
+  bindModel(quality, render, 'panel', 'scope', 'nima.onnx', 'NIMA', evaluate);
+  evaluate.onclick = async () => {
+    if (assessment) { assessment.abort(); return; }
+    const items = [...getItems()];
+    const controller = assessment = new AbortController();
+    evaluate.textContent = 'Cancelar avaliação';
+    let failed = 0;
+    try {
+      for (const [index,item] of items.entries()) {
+        if (controller.signal.aborted || !getItems().includes(item)) break;
+        if (item.assessment) continue;
+        assessmentStatus.textContent = 'Avaliando ' + (index+1) + ' de ' + items.length;
+        try {
+          const file = item.svgImport || VIDEO_INPUT_TYPES.has(item.mimeType) ? item.originalPreview : item.file;
+          const result = await runPhotoAssessment(file, controller.signal);
+          if (!controller.signal.aborted) item.assessment = result;
+        } catch {
+          if (!controller.signal.aborted) failed++;
+        }
+      }
+    } finally {
+      assessment = null;
+      evaluate.textContent = 'Avaliar originais';
+      page = 0;
+      if (!controller.signal.aborted) sort.value = 'quality:desc';
+      render();
+      if (controller.signal.aborted) assessmentStatus.textContent = 'Avaliação cancelada. As notas já calculadas foram mantidas.';
+      else if (failed) assessmentStatus.textContent += ' Falhas · ' + failed;
+    }
+  };
 
   function select(id, range, checkedState) {
     const index = visibleItems.findIndex((item) => item.id === id);
@@ -111,6 +149,14 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
       for (const type of types) format.add(new Option(type, type));
       if (types.includes(old)) format.value = old;
     }
+    const winners = recommendations(items, scope.value);
+    const assessed = items.filter(item => item.assessment).length;
+    best.disabled = !winners.size;
+    if (!winners.size) best.checked = false;
+    if (!assessment) assessmentStatus.textContent = assessed
+      ? 'Avaliadas · ' + assessed + ' de ' + items.length + ' · Sugestões · ' + winners.size +
+        (scope.value === 'group' && !winners.size ? ' · Agrupe fotos parecidas para comparar.' : '')
+      : '';
     const models = items.map((item) => ({
       ...item, name: item.file.name, originalSize: item.file.size,
       outputSize: item.outputBlob?.size, format: item.mimeType,
@@ -129,10 +175,17 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
     if (reviewFilter.value !== 'all') {
       visibleItems = visibleItems.filter((item) => (item.review || '') === reviewFilter.value);
     }
+    if (best.checked) visibleItems = visibleItems.filter(item => winners.has(item.id));
     if (rank) visibleItems = rank(visibleItems);
     if (sort.value) {
       const [by, direction] = sort.value.split(':');
-      visibleItems = sortBatchItems(visibleItems, by, direction);
+      const score = {
+        quality: item => item.assessment?.score,
+        aesthetic: item => item.assessment?.aesthetic,
+        sharpness: item => (item.assessment?.sharpness ?? item.sharpness)?.score
+      }[by];
+      if (score) visibleItems.sort((a,b) => (score(b) ?? -1) - (score(a) ?? -1));
+      else visibleItems = sortBatchItems(visibleItems, by, direction);
     }
 
     const active = getActive();
@@ -187,9 +240,20 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
       if (item.review) meta.textContent += ` · ${labels.get(item.review)}`;
       if (item.visualGroup) meta.textContent += ` · Grupo ${item.visualGroup}`;
       if (item.settings) meta.textContent += ' · Ajustes próprios';
-      if (item.sharpness) {
-        meta.textContent += ' · Nitidez ' + item.sharpness.score + '/100';
-        if (item.sharpness.isBlurry) meta.textContent += ' · Pouco detalhe ou desfoque';
+      if (item.assessment) {
+        const { aesthetic, score } = item.assessment;
+        meta.textContent += ' · Estética ' + aesthetic.toFixed(2) + '/10 · Nota ' + score.toFixed(1) + '/100';
+        if (winners.has(item.id)) {
+          const badge = document.createElement('strong');
+          badge.textContent = 'Sugestão da sequência';
+          badge.className = 'quality-recommendation';
+          action.append(badge);
+        }
+      }
+      const sharpness = item.assessment?.sharpness ?? item.sharpness;
+      if (sharpness) {
+        meta.textContent += ' · Nitidez ' + sharpness.score + '/100';
+        if (sharpness.isBlurry) meta.textContent += ' · Pouco detalhe ou desfoque';
         meta.title = 'Estimativa na imagem original reduzida a até 768 px. Áreas uniformes também reduzem a nota.';
       }
       if (item.error) meta.title = item.error;
@@ -209,7 +273,7 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
     }
   }
 
-  for (const input of [filter, format, sort, size, reviewFilter, gpsFilter]) {
+  for (const input of [filter, format, sort, size, reviewFilter, gpsFilter, best, scope]) {
     input.addEventListener('input', () => { page = 0; render(); });
   }
   previous.addEventListener('click', () => { page--; render(); });

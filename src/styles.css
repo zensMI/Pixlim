@@ -1078,3 +1078,10 @@ body {
 #adaptive-report .batch-tools { flex-wrap: wrap; }
 #adaptive-code { width: 100%; overflow-wrap: anywhere; }
 #adaptive-tiny { width: 80px; height: auto; }
+
+.quality-recommendation {
+  display: block;
+  color: var(--accent);
+  font-size: .82rem;
+  line-height: 1.35;
+}

@@ -333,3 +333,17 @@ ficam fora da pesquisa. O modo jornalismo desativa a indexação.
 O modo de gravação de rótulos inclui palavras-chave IPTC-IIM apenas
 nos JPEGs. Confira os rótulos antes de compartilhar. Os rascunhos de
 texto alternativo e nome de arquivo também aproveitam os assuntos detectados.
+
+### Comparar fotos de uma sequência
+
+Na grade do lote, abra Escolher fotos de uma sequência, instale o NIMA
+e clique em Avaliar originais. O aplicativo sugere a maior nota do lote.
+Para comparar várias sequências, use Agrupar parecidas e selecione Cada
+grupo de fotos parecidas. Grupos com menos de duas fotos avaliadas ficam
+sem sugestão. Empates mantêm todas as vencedoras.
+
+A nota de 0 a 100 combina a média estética prevista pelo modelo, convertida
+da escala 1–10 para 0–100 (peso de 70%), com a nitidez (30%). São pesos
+escolhidos para esta interface. Desfoque intencional e fundos uniformes
+podem baixar a nota. A ordem visual e o filtro de sugestões preservam as
+marcações pessoais. O filtro não limita o conteúdo do ZIP.
