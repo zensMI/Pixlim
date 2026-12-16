@@ -952,13 +952,21 @@
               </select>
             </label>
             <label>Preencher furos de até (pixels de área)<input class="input" id="restore-holes" type="number" value="0" min="0" max="4096" /></label>
-            <label>Ampliar ilustrações (HQX)
+            <div class="field-row batch-tools">
+              <button type="button" id="restore-install" class="chip-btn" disabled>Baixar IA de ampliação</button>
+              <button type="button" id="restore-delete" class="chip-btn" disabled>Remover pacote</button>
+              <span id="restore-model" role="status"></span>
+            </div>
+            <label>Ampliação
+
               <select id="restore-factor" class="select">
-                <option value="1">Sem ampliação</option><option value="2">2×</option>
-                <option value="3">3×</option><option value="4">4×</option>
+                <option value="1">Sem ampliação</option><option value="2">HQX 2×</option>
+                <option value="3">HQX 3×</option><option value="4">HQX 4×</option>
+                <option value="ai2" disabled>Real-ESRGAN 2×</option>
+                <option value="ai4" disabled>Real-ESRGAN 4×</option>
               </select>
             </label>
-            <small>HQX aceita até 4096 px por lado após ampliar. O alvo e o preset podem reduzir a saída. Para retoques por clique, abra a visualização de nitidez.</small>
+            <small>HQX para ilustrações e Real-ESRGAN para fotos aceitam saídas de até 4096 px por lado. A IA pode demorar e criar detalhes artificiais. O alvo e o preset podem reduzir a saída. Para retoques por clique, abra a visualização de nitidez.</small>
             <button type="button" class="chip-btn" id="restore-reset">Redefinir ajustes gerais</button>
           </details>
 

@@ -1,4 +1,4 @@
-import { bindForegroundModel } from './foreground-model.js';
+import { bindModel } from './models.js';
 import { runCompressionFile } from '../core/worker-client.js';
 import { uniformBorder } from '../pipeline/cutout.js';
 import { createZipBlob } from '../core/zip.js';
@@ -122,7 +122,7 @@ export function bindCutoutEditor({ getItems, getOptions, onChange }) {
     void refresh();
   }
 
-  bindForegroundModel(field, change);
+  bindModel(field, change, 'panel', 'removal', 'u2netp.onnx', 'U²-NetP');
   panel.ontoggle = () => update(active);
   const backdrop = document.getElementById('comparison-background');
   backdrop.addEventListener('change', () => {

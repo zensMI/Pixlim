@@ -11,3 +11,7 @@ A licença Apache 2.0 está em LICENSE-U2Net.
 Os arquivos são servidos pela própria instalação. Preserve seus bytes,
 use os tipos MIME de JavaScript e WebAssembly e atualize os hashes SHA-256
 em src/ai/onnx.js e a versão do cache em sw.js e src/ai/onnx.js ao trocar arquivos.
+
+[Real-ESRGAN](https://github.com/xinntao/Real-ESRGAN) usa a
+[conversão ONNX de realesr-general-x4v3](https://huggingface.co/Heliosoph/realesrgan-onnx/blob/main/realesr-general-x4v3.onnx).
+O arquivo LICENSE-RealESRGAN contém a licença BSD de três cláusulas.

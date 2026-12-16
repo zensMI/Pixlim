@@ -1,4 +1,5 @@
 export const assets = {
+  'realesr-general-x4v3.onnx': { bytes: 4871181, sha256: '09b757accd747d7e423c1d352b3e8f23e77cc5742d04bae958d4eb8082b76fa4' },
   'ort-wasm-simd-threaded.mjs': { bytes: 20856, sha256: '30dd851d9c00622940500f71ddd2ff8820c5cb65270816080175b958705385a8' },
   'ort-wasm-simd-threaded.wasm': { bytes: 11210254, sha256: '71aef04959c5c1b6de461b6538e2058e306610034a85aad2742d0c7fd4533fe4' },
   'ort.wasm.min.mjs': { bytes: 48259, sha256: '6ef726f355b791129f7ddf3f62e7877a16b9b777abe87004b8ab306e6b9cf265' },
@@ -10,7 +11,11 @@ export const modelUrl = file => new URL(file, base).href;
 export const modelStore = () => caches.open('pixlim-onnx-v1');
 export const runtimeFiles = Object.keys(assets).filter(file => !file.endsWith('.onnx'));
 
-export async function infer(model, input, shape) {
+export function infer(model, input, shape) {
+  return withModel(model, run => run(input, shape));
+}
+
+export async function withModel(model, process) {
   const store = await modelStore();
   const weights = await store.match(modelUrl(model));
   if (!weights) throw new Error('Baixe o modelo antes de processar a imagem.');
@@ -19,10 +24,12 @@ export async function infer(model, input, shape) {
   ort.env.wasm.wasmPaths = base.href;
   const session = await ort.InferenceSession.create(await weights.arrayBuffer(), { executionProviders: ['wasm'] });
   try {
-    const tensor = new ort.Tensor('float32', input, shape);
-    const [name] = session.outputNames;
-    const result = await session.run({ [session.inputNames[0]]: tensor }, [name]);
-    return result[name].data;
+    return await process(async (input, shape) => {
+      const tensor = new ort.Tensor('float32', input, shape);
+      const [name] = session.outputNames;
+      const result = await session.run({ [session.inputNames[0]]: tensor }, [name]);
+      return result[name].data;
+    });
   } finally {
     await session.release();
   }

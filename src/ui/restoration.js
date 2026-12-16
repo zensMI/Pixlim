@@ -1,3 +1,4 @@
+import { bindModel } from './models.js';
 const field = (key) => document.getElementById('restore-' + key);
 const numeric = (key) => {
   const input = field(key);
@@ -7,6 +8,7 @@ const numeric = (key) => {
 export function bindRestoration(onChange) {
   const panel = field('panel');
   const settings = field('settings');
+  bindModel(field, onChange, 'settings', 'factor', 'realesr-general-x4v3.onnx', 'Real-ESRGAN');
   const canvases = [field('before'), field('after')];
   const points = new WeakMap();
   let active, pair, drag, revision = 0;
@@ -18,7 +20,7 @@ export function bindRestoration(onChange) {
     const config = {
       profile: field('profile').value, noise: field('noise').value, strength: numeric('strength') / 100,
       clarity: numeric('clarity') / 100, holes: numeric('holes'), fringe: field('fringe').value,
-      factor: Number(field('factor').value), deblock: field('deblock').checked,
+      factor: Number(field('factor').value.replace('ai', '')), neural: field('factor').value.startsWith('ai'), deblock: field('deblock').checked,
       deband: field('deband').checked, antialias: field('antialias').checked
     };
     const enabled = config.factor > 1 || Object.entries(config).some(([key, v]) => !['factor', 'strength'].includes(key) && v);

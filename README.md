@@ -274,3 +274,16 @@ O modelo estima uma máscara de 320 × 320 px, aplicada à imagem na resolução
 de trabalho. Para detalhes finos, revise a prévia e use os pincéis.
 Escolha PNG ou WebP para preservar a transparência. O pacote pode ser
 removido no mesmo painel. A instalação requer HTTPS ou localhost.
+
+### Ampliação de fotos por IA
+
+Nos ajustes de restauração, baixe Real-ESRGAN e escolha 2× ou 4× em
+Ampliação. O modelo ocupa 4,87 MB e compartilha o motor ONNX de 11,28 MB
+com a remoção de fundo. Ao remover o último modelo, o aplicativo também
+libera o motor. A ampliação usa blocos com sobreposição e aceita até 4096 px
+por lado na saída. O modo 2× reduz a previsão 4× pela média dos pixels.
+Compare com a foto original antes de usar o resultado, pois a IA pode
+inventar detalhes. O limite de tamanho de arquivo pode reduzir as dimensões.
+
+O teste em tests/browser_upscale.py requer onnxruntime no Python e compara
+os pixels no Chromium offline com a execução do modelo na imagem inteira.

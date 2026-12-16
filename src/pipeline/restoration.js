@@ -193,7 +193,10 @@ export async function restoreCanvas(canvas, config) {
   if (config.holes) img = fillHoles(img, config.holes);
   if (config.antialias || config.fringe) img = refineEdges(img, config);
   if (config.deband) img = deband(img);
-  if (config.factor > 1) img = await upscale(img, config.factor);
+  if (config.neural) {
+    const { superResolve } = await import('../ai/super-resolution.js');
+    img = await superResolve(img, config.factor);
+  } else if (config.factor > 1) img = await upscale(img, config.factor);
   if (canvas.width !== img.width || canvas.height !== img.height) {
     canvas.width = img.width;
     canvas.height = img.height;
