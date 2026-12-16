@@ -86,6 +86,21 @@
             <button type="button" class="chip-btn" id="comparison-loupe" aria-pressed="false">Lupa 200%</button>
             <button type="button" class="chip-btn" id="comparison-full">Tela cheia</button>
           </div>
+          <details class="batch-options" id="comparison-analysis">
+            <summary>Comparar arquivos, formatos e diferenças</summary>
+            <div class="field-row batch-tools">
+              <label>Imagem B para comparar com a original
+                <input type="file" id="comparison-file" accept="image/*" />
+              </label>
+              <button type="button" class="chip-btn" id="comparison-clear" disabled>Voltar à saída</button>
+              <button type="button" class="chip-btn" id="comparison-diff">Ampliar maior diferença</button>
+              <button type="button" class="chip-btn" id="comparison-four">Comparar quatro formatos</button>
+            </div>
+            <small>A imagem B só muda o comparador. Os quatro quadrantes usam o original e três conversões com qualidade de 82%.</small>
+            <p role="status" id="comparison-status" class="stat-sub"></p>
+            <canvas id="comparison-heat" hidden></canvas>
+            <div id="comparison-results"></div>
+          </details>
           <small>Segure Espaço para ver o original. Use a roda para ampliar, Espaço + arrastar para mover e clique duas vezes para restaurar.</small>
           <div tabindex="0" id="comparator" class="comparator" aria-label="Comparador antes e depois">
             <div class="comparator-layer">
@@ -106,6 +121,7 @@
             >
               <div class="comparator-knob" aria-hidden="true">↔</div>
             </div>
+            <canvas id="comparison-map" width="144" height="96" hidden aria-label="Área ampliada no original"></canvas>
             <div class="comparison-guides" hidden>
               <button type="button" data-axis="x" aria-label="Guia vertical"></button>
               <button type="button" data-axis="y" aria-label="Guia horizontal"></button>

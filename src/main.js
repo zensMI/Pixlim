@@ -1,3 +1,4 @@
+import { bindComparisonTools } from './ui/comparison-tools.js';
 import { bindContextPreview } from './ui/context-preview.js';
 import { batchEntries, batchSummaryRows } from './batch/archive-entries.js';
 import { createBatchWorkflowRunner, deduplicateBatchByHash, exportBatchSummaryCsv, exportBatchSummaryJson } from './batch/workflow-runner.js';
@@ -92,6 +93,7 @@ els.outputFormat.append(extendedOptions);
 
 const updateContext = bindContextPreview();
 const comparator = createComparator(els.comparator);
+const comparisonTools = bindComparisonTools(comparator);
 
 const state = {
   mode: 'target', // 'target' | 'dimension' | 'quality'
@@ -251,7 +253,7 @@ function renderSelectedItem() {
   if (!item.originalUrl && item.originalPreview) item.originalUrl = URL.createObjectURL(item.originalPreview);
   if (!item.outputUrl && item.outputPreview) item.outputUrl = URL.createObjectURL(item.outputPreview);
   updateContext(item.originalUrl, item.outputUrl);
-  comparator.setImages(item.originalUrl, item.outputUrl || item.originalUrl);
+
 
   els.statOriginal.textContent = formatBytes(item.file.size);
   els.statOriginalMeta.textContent = `${item.width}×${item.height} • ${formatLabel(item.mimeType)}`;
@@ -292,6 +294,7 @@ function renderSelectedItem() {
     els.honestNotice.hidden = true;
   }
 
+  comparisonTools.update(item);
   els.compressBtn.textContent =
     state.items.length > 1 ? `Comprimir Lote (${state.items.length})` : 'Comprimir';
   updateJpegBgVisibility();
@@ -930,7 +933,7 @@ function removeBatchItems(items) {
     els.workspace.hidden = true;
     els.dropzone.classList.remove('is-compact');
     updateContext(null, null);
-    comparator.setImages(null, null);
+    comparisonTools.update(null);
   } else {
     openBatchItem(getSelectedItem().id);
   }

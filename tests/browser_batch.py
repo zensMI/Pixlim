@@ -18,6 +18,13 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     page.on("pageerror", lambda error: print(error, flush=True))
     page.goto(f"http://127.0.0.1:{server.server_port}/")
     page.wait_for_function("!!navigator.serviceWorker.controller")
+    page.evaluate("""async () => {
+        for (const path of ['meta.js','codec/enc/avif_enc.js','codec/enc/avif_enc.wasm']) {
+            const response = await fetch('./public/codecs/avif/' + path);
+            if (!response.ok) throw Error(path);
+            await response.arrayBuffer();
+        }
+    }""")
     page.context.set_offline(True)
     page.evaluate("""async () => {
         for (const format of ['png','jpeg']) document.querySelector('#batch-extra-' + format).checked = true;
@@ -121,6 +128,37 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         page.select_option('#context-mode', mode)
         stage.locator('article img').wait_for()
     page.click('#context-preview summary')
+    page.click('#comparison-analysis summary')
+    page.evaluate("""async () => {
+        const c = document.createElement('canvas');
+        c.width = c.height = 48;
+        const ctx = c.getContext('2d');
+        ctx.drawImage(document.querySelector('[data-comp-before]'), 0, 0);
+        ctx.fillStyle = 'white';
+        ctx.fillRect(36, 6, 3, 3);
+        const file = new File([await new Promise(resolve => c.toBlob(resolve))], 'b.png', {type: 'image/png'});
+        const list = new DataTransfer();
+        list.items.add(file);
+        const input = document.querySelector('#comparison-file');
+        input.files = list.files;
+        input.dispatchEvent(new Event('change'));
+    }""")
+    page.wait_for_selector('#comparison-clear:enabled', timeout=5000)
+    page.click('#comparison-diff')
+    page.wait_for_selector('#comparison-map', timeout=5000)
+    assert page.locator('#comparison-heat').is_visible()
+    assert 'translate(-' in before.get_attribute('style')
+    page.locator('#comparison-map').click(position={'x': 48, 'y': 48})
+    assert 'translate(-' not in before.get_attribute('style')
+    page.click('#comparison-clear')
+    assert after.get_attribute('src') == original_url
+    assert not page.locator('#comparison-map').is_visible()
+    page.click('#comparison-four')
+    page.wait_for_selector('#comparison-four:enabled', timeout=20000)
+    formats = page.locator('#comparison-results img').evaluate_all(
+        'nodes => Promise.all(nodes.map(async img => (await (await fetch(img.src)).blob()).type))')
+    assert formats == ['image/png', 'image/webp', 'image/avif', 'image/jpeg'], (formats, page.inner_text('#comparison-status'))
+    assert after.get_attribute('src') == original_url
     with page.expect_download() as event:
         page.click('#download-zip-btn')
     with ZipFile(event.value.path()) as archive:

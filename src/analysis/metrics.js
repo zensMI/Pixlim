@@ -199,6 +199,10 @@ export function computeDiffHeatmap(imgA, imgB, options = {}) {
   let maxDiff = 0;
   let sumDiff = 0;
   let changedPixels = 0;
+  const columns = Math.min(16, width);
+  const rows = Math.min(16, height);
+  const sums = new Float64Array(columns * rows);
+  const counts = new Uint32Array(columns * rows);
 
   for (let i = 0; i < pixelCount; i++) {
     const idx = i * 4;
@@ -207,6 +211,9 @@ export function computeDiffHeatmap(imgA, imgB, options = {}) {
     const db = Math.abs(dA[idx + 2] - dB[idx + 2]);
     const diff = (dr + dg + db) / 3;
 
+    const tile = Math.floor((i % width) * columns / width) + Math.floor(Math.floor(i / width) * rows / height) * columns;
+    sums[tile] += diff;
+    counts[tile]++;
     if (diff > maxDiff) maxDiff = diff;
     sumDiff += diff;
     if (diff > threshold) changedPixels++;
@@ -230,10 +237,19 @@ export function computeDiffHeatmap(imgA, imgB, options = {}) {
     out[idx + 3] = 255;
   }
 
+  let peak = 0;
+  for (let i = 1; i < sums.length; i++) {
+    if (sums[i] / counts[i] > sums[peak] / counts[peak]) peak = i;
+  }
   return {
     width,
     height,
     data: out,
+    peakRegion: maxDiff ? {
+      x: (peak % columns + .5) / columns,
+      y: (Math.floor(peak / columns) + .5) / rows,
+      mean: sums[peak] / counts[peak]
+    } : null,
     maxDiff: Math.round(maxDiff * 100) / 100,
     meanDiff: pixelCount > 0 ? Math.round((sumDiff / pixelCount) * 100) / 100 : 0,
     changedPixels,

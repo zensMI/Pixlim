@@ -594,3 +594,17 @@ describe('ai: Scene Classifier, Blur Score, Smart-Crop, Bg Removal, QR/Barcode, 
     assert.equal(defaultAIRuntime.getProvider('scene-classify'), 'heuristic');
   });
 });
+
+it('locates the region with greatest mean color error and ignores identical images', () => {
+  const image = { width: 48, height: 48, data: new Uint8ClampedArray(48 * 48 * 4) };
+  const changed = { ...image, data: image.data.slice() };
+  assert.equal(computeDiffHeatmap(image, image).peakRegion, null);
+  changed.data.fill(255, 0, 4);
+  for (let y = 6; y < 9; y++) {
+    const start = (48 * y + 36) * 4;
+    changed.data.fill(120, start, start + 12);
+  }
+  assert.deepEqual(computeDiffHeatmap(image, changed).peakRegion, {
+    x: 12.5 / 16, y: 2.5 / 16, mean: 120
+  });
+});

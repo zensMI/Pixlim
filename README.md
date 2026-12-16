@@ -95,3 +95,11 @@ Abra **Prévia em contexto** para alternar entre o original e a saída otimizada
 Os modelos de loja, blog, feed e compartilhamento social simulam recortes locais. O banner considera a imagem no topo da página, ocupando toda a largura informada e mantendo sua proporção. A linha tracejada indica o fim da primeira área visível quando há conteúdo abaixo dela.
 
 No comparador, **Grade e guias** mostra os terços e duas guias móveis. Arraste cada guia ou use as setas com a guia em foco. **Lupa 200%** acompanha o ponteiro e exibe o mesmo ponto relativo nas duas imagens.
+
+### Comparar arquivos e formatos
+
+Em **Comparar arquivos, formatos e diferenças**, selecione uma imagem B compatível com o navegador para compará-la com o original. Use **Voltar à saída** para recuperar a comparação com a versão otimizada. O arquivo B não entra no lote.
+
+**Ampliar maior diferença** alinha as prévias sobre fundo branco, com até 1536 px no lado maior, e destaca a região de maior diferença média RGB em uma grade de até 16 × 16 regiões. Recortes, rotações e mudanças de proporção também influenciam a medida. Clique no minimapa para deslocar a área ampliada.
+
+**Comparar quatro formatos** exibe o original e conversões independentes em WebP, AVIF e JPEG com qualidade de 82% e dimensão máxima de 2048 px. Para usar AVIF offline em navegadores sem codificador nativo, carregue o codec uma vez com conexão. O comparador sinaliza formatos indisponíveis e preserva a saída para download.
