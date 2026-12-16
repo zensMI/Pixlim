@@ -184,6 +184,11 @@ export function bindBatchGrid(panel, { getItems, getActive, onOpen, onSelectionC
       if (item.review) meta.textContent += ` · ${labels.get(item.review)}`;
       if (item.visualGroup) meta.textContent += ` · Grupo ${item.visualGroup}`;
       if (item.settings) meta.textContent += ' · Ajustes próprios';
+      if (item.sharpness) {
+        meta.textContent += ' · Nitidez ' + item.sharpness.score + '/100';
+        if (item.sharpness.isBlurry) meta.textContent += ' · Pouco detalhe ou desfoque';
+        meta.title = 'Estimativa na imagem original reduzida a até 768 px. Áreas uniformes também reduzem a nota.';
+      }
       if (item.error) meta.title = item.error;
 
       const checkbox = document.createElement('input');

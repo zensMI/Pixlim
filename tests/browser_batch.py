@@ -35,6 +35,10 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
         for (let i = 0; i < 107; i++) {
             ctx.fillStyle = 'rgb(' + i + ',128,200)';
             ctx.fillRect(0,0,48,48);
+            if (i === 1) {
+                ctx.fillStyle = 'white';
+                for (let x = 0; x < 48; x += 4) ctx.fillRect(x,0,2,48);
+            }
             const blob = await new Promise(resolve => canvas.toBlob(resolve));
             data.items.add(new File([blob], 'item-' + i + '.png', {type: blob.type}));
         }
@@ -44,6 +48,8 @@ with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server, sync_playwright()
     }""")
     page.wait_for_selector('#download-zip-btn:enabled', timeout=90000)
     assert page.locator('.batch-item').count() == 24
+    assert page.locator('.batch-item').filter(has_text='Nitidez 0/100 · Pouco detalhe ou desfoque').count() == 23
+    assert 'Nitidez 100/100' in page.locator('.batch-item').nth(1).inner_text()
     page.click('#review-prev')
     assert '107/107' in page.inner_text('#review-name')
     page.select_option('#review-mark', 'favorite')

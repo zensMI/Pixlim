@@ -471,6 +471,7 @@ function commitItemOutputs(item, outputs) {
     outputs,
     width: item.width || primary.originalWidth || primary.width,
     height: item.height || primary.originalHeight || primary.height,
+    sharpness: primary.sharpness,
     outputBlob: primary.blob,
     outputPreview: primary.previewBlob || primary.blob,
     outputUrl: null,

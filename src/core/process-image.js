@@ -96,8 +96,18 @@ async function encodeImage(bitmap, mode, options) {
   };
 }
 
+async function measureSharpness(bitmap) {
+  if (Math.min(bitmap.width, bitmap.height) < 3) return null;
+  const { computeBlurScore } = await import('../ai/vision.js');
+  const sample = renderImage(bitmap, 768, 768);
+  if (Math.min(sample.width, sample.height) < 3) return null;
+  return computeBlurScore(sample.getContext('2d').getImageData(0, 0, sample.width, sample.height));
+}
+
 export async function processWithThumbnail(bitmap, mode, options) {
+  const sharpness = options.thumbnail ? await measureSharpness(bitmap).catch(() => null) : null;
   const result = await processImage(bitmap, mode, options);
+  if (sharpness) result.sharpness = sharpness;
   if (!options.thumbnail) return result;
   try {
     const { w, h } = calcSize(result.width, result.height, 176, 176);
