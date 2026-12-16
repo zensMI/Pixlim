@@ -171,7 +171,9 @@ export function createComparator(view) {
     view.classList.toggle('horizontal', horizontal());
     resetZoom();
   };
-  control('background').onchange = (e) => { view.style.background = e.target.value; };
+  control('background').onchange = (e) => { const value = e.target.value;
+    view.style.background = value === 'light-grid'
+      ? 'repeating-conic-gradient(#fff 0 25%, #ddd 0 50%) 0 0 / 20px 20px' : value; };
   control('rotate').onclick = () => {
     rotation = (rotation + 90) % 360;
     x = y = 0;

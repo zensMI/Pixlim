@@ -153,3 +153,15 @@ A prévia individual é atualizada automaticamente. Para lotes, clique em **Comp
 A assinatura LSB gera um PNG separado na resolução da prévia otimizada. Reabra o PNG e use **Ler assinatura** para conferir o texto. A assinatura não é criptográfica e pode se perder com novas conversões. A perturbação sutil adiciona ruído visual e não garante proteção contra treinamento de IA.
 
 Execute `python tests/browser_stamps.py` com Playwright, Chromium, NumPy e OpenCV para conferir os downloads offline, inclusive a leitura independente do QR.
+
+### Recortar fundos e editar a máscara
+
+Abra **Recorte de fundo e máscara** para remover uma cor, um fundo branco, o papel de uma assinatura ou um fundo estimado pelas bordas. Se as bordas forem uniformes, o editor sugere uma cor para remoção. Para proteger regiões internas de mesma cor, use a varinha mágica em vez da remoção global. A borracha por contraste compara os pixels sob o pincel com a cor inicial do traço.
+
+Em **Editar recorte**, clique ou arraste para apagar e restaurar. O laço e o polígono preservam o interior. A prévia usa até 900 px no lado maior. Os pontos são relativos ao quadro, e detalhes de borda podem variar com a resolução. Defina a rotação e o enquadramento antes de desenhar. A edição manual é individual. Alterações nos controles de fundo e na máscara P&B externa valem para o lote inteiro ao clicar em **Comprimir Lote**.
+
+Confira o canal alfa ou a composição final. O seletor de fundo do comparador altera apenas a visualização. O preenchimento dentro do editor altera a saída. O PNG da máscara inclui os ajustes de borda e a centralização antes do fundo, da sombra e das marcas. A opção Stories encaixa a imagem em uma tela vertical 9:16 sobre uma ampliação desfocada do original. Esse fundo pode revelar conteúdo removido pelo recorte.
+
+**Pacote de stickers WebP** usa as imagens estáticas do lote, os recortes e o preset de 512 × 512 com limite de 100 KB por arquivo. Exporte com fundo transparente para manter os recortes. O ZIP contém os arquivos WebP para importar no aplicativo de destino.
+
+Execute `python tests/browser_cutout.py` com Playwright, Chromium, NumPy e OpenCV para verificar localmente máscaras, composição e stickers.

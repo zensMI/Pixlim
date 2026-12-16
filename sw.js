@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v33';
+const CACHE_NAME = 'pixlim-v34';
 const ASSETS = [
   './',
   './index.html',
@@ -66,6 +66,8 @@ const ASSETS = [
   './src/pipeline/transparency.js',
   './src/pipeline/watermark.js',
   './src/pipeline/stamps.js',
+  './src/pipeline/cutout.js',
+  './src/ui/cutout-editor.js',
   './src/ui/stamp-editor.js',
   './src/ui/annotations.js',
   './src/ai/vision.js',

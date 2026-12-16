@@ -83,7 +83,10 @@
               <option value="pair">Lado a lado</option>
             </select>
             <select id="comparison-background" class="select" aria-label="Fundo da comparação">
-              <option value="">Transparência</option>
+              <option value="">Xadrez escuro</option>
+              <option value="light-grid">Xadrez claro</option>
+              <option value="#000000">Preto</option>
+              <option value="#00ff00">Verde chroma</option>
               <option value="white">Fundo claro</option>
               <option value="#151515">Fundo escuro</option>
             </select>
@@ -219,6 +222,84 @@
               <div class="stat-sub" id="stat-quality-info">—</div>
             </div>
           </div>
+          <details class="batch-options" id="cutout-panel">
+            <summary>Recorte de fundo e máscara</summary>
+            <p class="stat-sub">A remoção e os ajustes valem para o lote. Os traços pertencem à imagem selecionada. Use PNG ou WebP para manter a transparência.</p>
+            <div class="field-row batch-tools">
+              <label>Remoção
+                <select id="cutout-removal" class="select">
+                  <option value="">Nenhuma</option><option value="key">Chroma key</option>
+                  <option value="white">Fundo branco</option><option value="ink">Assinatura digitalizada</option>
+                  <option value="border">Remover pelas bordas</option>
+                </select>
+              </label>
+              <label>Cor-chave <input type="color" id="cutout-key" value="#00ff00" /></label>
+              <label>Tolerância<input class="input" id="cutout-tolerance" type="number" min="0" max="255" value="24" /></label>
+              <label>Transição de cor<input class="input" id="cutout-ramp" type="number" min="0" max="200" value="20" /></label>
+              <button type="button" class="chip-btn" id="cutout-suggest" hidden></button>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Ferramenta
+                <select id="cutout-tool" class="select">
+                  <option value="wand">Varinha mágica</option><option value="erase">Apagar</option>
+                  <option value="restore">Restaurar</option><option value="edge">Borracha por contraste</option>
+                  <option value="lasso">Laço livre</option><option value="polygon">Polígono</option>
+                </select>
+              </label>
+              <label>Pincel (%)<input class="input" id="cutout-size" type="number" value="8" min="1" max="100" /></label>
+              <label>Prévia
+                <select id="cutout-view" class="select">
+                  <option value="edit">Editar recorte</option><option value="alpha">Canal alfa</option>
+                  <option value="final">Composição final</option>
+                </select>
+              </label>
+            </div>
+            <small>Edite antes de centralizar e preencher. Clique com a varinha ou arraste o pincel. O laço e o polígono mantêm a área interna.</small>
+            <canvas id="cutout-canvas" aria-label="Prévia do recorte e editor de máscara"></canvas>
+            <p id="cutout-status" class="stat-sub" role="status"></p>
+            <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="cutout-close" hidden>Fechar polígono</button>
+              <button type="button" class="chip-btn" id="cutout-undo">Desfazer</button>
+              <button type="button" class="chip-btn" id="cutout-clear">Limpar traços</button>
+              <button type="button" class="chip-btn" id="cutout-export">Baixar máscara PNG</button>
+              <button type="button" class="chip-btn" id="cutout-pack">Pacote de stickers WebP</button>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Máscara P&amp;B externa<input type="file" id="cutout-mask" accept="image/png,image/jpeg,image/webp" /></label>
+              <label class="checkbox-row"><input type="checkbox" id="cutout-invert" /> Inverter alfa</label>
+              <label>Expandir (+) ou contrair (−) em px<input class="input" id="cutout-expand" type="number" min="-16" max="16" value="0" /></label>
+              <label>Suavizar borda (px)<input class="input" id="cutout-feather" type="number" min="0" max="20" value="0" /></label>
+              <label>Contorno (px)<input class="input" id="cutout-outline" type="number" min="0" max="24" value="0" /></label>
+              <label>Cor do contorno<input type="color" id="cutout-strokeColor" value="#ffffff" /></label>
+              <label>Alfa
+                <select id="cutout-alpha" class="select"><option value="">Original</option><option value="apply">Pré-multiplicar</option><option value="undo">Desmultiplicar</option></select>
+              </label>
+              <label class="checkbox-row"><input type="checkbox" id="cutout-clean" /> Limpar RGB transparente</label>
+              <label class="checkbox-row"><input type="checkbox" id="cutout-center" /> Centralizar objeto</label>
+              <label>Margem (%)<input class="input" id="cutout-margin" type="number" value="10" min="0" max="45" /></label>
+              <label class="checkbox-row"><input type="checkbox" id="cutout-shadow" /> Sombra no chão</label>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Fundo
+                <select id="cutout-background" class="select">
+                  <option value="">Transparente</option><option value="solid">Cor sólida</option>
+                  <option value="gradient">Gradiente vertical</option><option value="blur">Original desfocado</option><option value="stories">Stories 9:16 com fundo desfocado</option>
+                  <option value="photo">Imagem local</option><option value="blend">Mesclar imagem</option>
+                </select>
+              </label>
+              <label>Cor inicial<input type="color" id="cutout-from" value="#ffffff" /></label>
+              <label>Cor final<input type="color" id="cutout-to" value="#38519b" /></label>
+              <label>Imagem local<input type="file" id="cutout-photo" accept="image/png,image/webp,image/jpeg" /></label>
+              <label>Mesclagem
+                <select id="cutout-blend" class="select">
+                  <option value="multiply">Multiplicar</option><option value="screen">Tela</option>
+                  <option value="overlay">Sobrepor</option><option value="soft-light">Luz suave</option>
+                </select>
+              </label>
+              <label>Opacidade (%)<input class="input" type="number" min="0" max="100" id="cutout-opacity" value="100" /></label>
+              <button type="button" class="chip-btn" id="cutout-reset">Redefinir recorte</button>
+            </div>
+          </details>
           <details id="annotation-panel" class="batch-options">
             <summary>Anotar a imagem selecionada</summary>
             <div class="field-row batch-tools">

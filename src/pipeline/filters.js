@@ -25,7 +25,7 @@ function mulberry32(seed) {
   };
 }
 
-function buildGaussianKernel1D(radius) {
+export function buildGaussianKernel1D(radius) {
   const r = Math.max(1, Math.ceil(radius));
   const sigma = Math.max(0.5, radius / 2);
   const twoSigmaSq = 2 * sigma * sigma;

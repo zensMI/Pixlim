@@ -1,0 +1,249 @@
+import { runCompressionFile } from '../core/worker-client.js';
+import { uniformBorder } from '../pipeline/cutout.js';
+import { createZipBlob } from '../core/zip.js';
+import { getBuiltInPreset } from '../presets/platforms.js';
+import { downloadBlob } from '../utils/download.js';
+import { VIDEO_INPUT_TYPES } from '../core/decoder.js';
+
+const field = (id) => document.getElementById('cutout-' + id);
+const keys = 'removal key tolerance ramp mask invert expand feather outline strokeColor alpha clean center margin shadow background from to photo blend opacity'.split(' ');
+
+function value(key) {
+  const input = field(key);
+  if (input.type === 'file') return input.files[0];
+  if (input.type === 'checkbox') return input.checked;
+  if (input.type === 'number') return Math.round(Math.max(+input.min, Math.min(+input.max, Number(input.value))));
+  return input.value;
+}
+
+export function bindCutoutEditor({ getItems, getOptions, onChange }) {
+  const panel = field('panel');
+  const status = field('status');
+  const canvas = field('canvas');
+  const ctx = canvas.getContext('2d');
+  const suggest = field('suggest');
+  const defaults = new Map([...keys, 'view', 'tool', 'size'].map((key) => [key, value(key)]));
+  let active, preview, operation, timer, pending, pack;
+  const paths = new WeakMap();
+  const strokes = (item) => paths.get(item) || [];
+
+  function settings() {
+    const config = Object.fromEntries(keys.map((key) => [key, value(key)]));
+    return (item) => {
+      const steps = strokes(item);
+      if (!steps.length && !['removal', 'mask', 'invert', 'expand', 'feather', 'outline', 'alpha', 'clean', 'center', 'shadow', 'background'].some((key) => config[key])) return null;
+      return { ...config, strokes: steps };
+    };
+  }
+
+  function options(item, config) {
+    const { rotation, steps, maxW, maxH } = getOptions(item);
+    return {
+      originalType: item.mimeType, requestedFormat: 'image/png', quality: 1,
+      maxW, maxH, rotation, steps, cutout: config
+    };
+  }
+
+  function paint() {
+    if (!preview) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(preview, 0, 0);
+    if (!pending) return;
+    ctx.strokeStyle = '#e43879';
+    ctx.lineJoin = ctx.lineCap = 'round';
+    ctx.lineWidth = ['polygon', 'lasso'].includes(pending.tool) ? 2 : Math.max(1, Math.min(canvas.width, canvas.height) * pending.size / 100);
+    ctx.beginPath();
+    for (const point of pending.points) ctx.lineTo(point.x * canvas.width, point.y * canvas.height);
+    ctx.stroke();
+  }
+
+  async function refresh() {
+    clearTimeout(timer);
+    operation?.abort();
+    const item = active;
+    if (!panel.open || !item) return;
+    if (VIDEO_INPUT_TYPES.has(item.mimeType)) {
+      status.textContent = 'Para desenhar uma máscara, abra uma imagem estática.';
+      return;
+    }
+    operation = new AbortController();
+    const { signal } = operation;
+    const view = value('view');
+    const config = { ...settings()(item), maskOnly: view === 'alpha' };
+    if (view === 'edit') Object.assign(config, { center: false, shadow: false, background: '', outline: 0 });
+    status.textContent = 'Atualizando recorte…';
+    try {
+      const opts = options(item, config);
+      opts.maxW = Math.min(900, opts.maxW || 900);
+      opts.maxH = Math.min(900, opts.maxH || 900);
+      const { blob } = await runCompressionFile(item.file, 'quality', opts, signal);
+      const next = await createImageBitmap(blob);
+      if (signal.aborted) { next.close(); return; }
+      preview?.close();
+      preview = next;
+      canvas.width = preview.width;
+      canvas.height = preview.height;
+      paint();
+      if (!config.removal && !config.strokes?.length && view === 'edit') {
+        const color = uniformBorder(ctx.getImageData(0, 0, canvas.width, canvas.height));
+        suggest.hidden = !color;
+        if (color) {
+          suggest.textContent = 'Remover fundo uniforme ' + color;
+          suggest.onclick = () => {
+            field('key').value = color;
+            field('removal').value = 'key';
+            change();
+          };
+        }
+      } else suggest.hidden = true;
+      status.textContent = 'Prévia de até 900 px · ' + strokes(item).length + ' ações manuais.';
+    } catch (error) {
+      if (!signal.aborted) status.textContent = error.message;
+    }
+  }
+
+  function change() {
+    clearTimeout(timer);
+    operation?.abort();
+    timer = setTimeout(refresh, 120);
+    onChange();
+  }
+
+  function update(item) {
+    if (item !== active || !panel.open) {
+      pending = null;
+      preview?.close();
+      preview = null;
+      canvas.width = 0;
+      suggest.hidden = true;
+    }
+    active = item;
+    void refresh();
+  }
+
+  panel.ontoggle = () => update(active);
+  const backdrop = document.getElementById('comparison-background');
+  backdrop.addEventListener('change', () => {
+    canvas.style.background = document.getElementById('comparator').style.background;
+  });
+  for (const key of keys) field(key).oninput = change;
+  field('view').onchange = () => { pending = null; void refresh(); };
+  field('tool').onchange = () => {
+    pending = null;
+    field('close').hidden = value('tool') !== 'polygon';
+    field('view').value = 'edit';
+    void refresh();
+  };
+
+  function point(event) {
+    const rect = canvas.getBoundingClientRect();
+    const unit = (n) => Math.min(1, Math.max(0, n));
+    return { x: unit((event.clientX - rect.left) / rect.width), y: unit((event.clientY - rect.top) / rect.height) };
+  }
+  function commit() {
+    if (!pending) return;
+    if (['polygon', 'lasso'].includes(pending.tool) && pending.points.length < 3) {
+      status.textContent = 'Marque pelo menos três pontos.';
+      if (pending.tool === 'lasso') pending = null;
+      return;
+    }
+    paths.set(active, [...strokes(active), pending]);
+    pending = null;
+    change();
+  }
+  canvas.onpointerdown = (event) => {
+    if (!preview || !event.isPrimary || event.button !== 0) return;
+    if (value('view') !== 'edit') { status.textContent = 'Escolha Editar recorte para desenhar.'; return; }
+    canvas.setPointerCapture(event.pointerId);
+    pending ??= { tool: value('tool'), points: [], tolerance: value('tolerance'), size: value('size') };
+    pending.points.push(point(event));
+    paint();
+  };
+  canvas.onpointermove = (event) => {
+    if (!pending || !event.isPrimary || ['wand', 'polygon'].includes(pending.tool)) return;
+    pending.points.push(point(event));
+    paint();
+  };
+  canvas.onpointerup = (event) => {
+    if (!event.isPrimary || !pending || pending.tool === 'polygon') return;
+    if (pending.tool !== 'wand') {
+      const end = point(event);
+      const last = pending.points.at(-1);
+      if (end.x !== last.x || end.y !== last.y) pending.points.push(end);
+    }
+    commit();
+  };
+  canvas.onpointercancel = () => { pending = null; paint(); };
+  field('close').onclick = commit;
+  field('undo').onclick = () => {
+    if (pending) {
+      pending.points.pop();
+      if (!pending.points.length) pending = null;
+      paint();
+    } else {
+      paths.set(active, strokes(active).slice(0, -1));
+      change();
+    }
+  };
+  field('clear').onclick = () => {
+    pending = null;
+    paths.delete(active);
+    change();
+  };
+  field('reset').onclick = () => {
+    for (const [key, initial] of defaults) {
+      const input = field(key);
+      if (input.type === 'checkbox') input.checked = initial;
+      else input.value = initial ?? '';
+    }
+    field('close').hidden = true;
+    field('clear').click();
+  };
+
+  field('export').onclick = async () => {
+    const item = active;
+    if (!item) return;
+    field('export').disabled = true;
+    try {
+      const opts = options(item, { ...settings()(item), maskOnly: true });
+      const { blob } = await runCompressionFile(item.file, 'quality', opts);
+      if (active === item) downloadBlob(blob, 'mascara.png');
+    } catch (error) {
+      status.textContent = error.message;
+    } finally {
+      field('export').disabled = false;
+    }
+  };
+  field('pack').onclick = async () => {
+    if (pack) { pack.abort(); return; }
+    pack = new AbortController();
+    const { signal } = pack;
+    const items = getItems().slice();
+    const config = settings();
+    const files = [];
+    field('pack').textContent = 'Cancelar pacote';
+    try {
+      for (const item of items) {
+        status.textContent = 'Gerando sticker ' + (files.length + 1) + ' de ' + items.length;
+        const opts = options(item, config(item));
+        opts.preset = getBuiltInPreset('whatsapp-sticker');
+        const result = await runCompressionFile(item.file, 'preset', opts, signal);
+        if (result.blob.type !== 'image/webp' || result.width !== 512 || result.height !== 512 || result.blob.size > 102400) {
+          throw new Error('Não foi possível atender aos limites de 512 × 512 e 100 KB. Reduza a complexidade do recorte.');
+        }
+        files.push({ name: 'sticker-' + String(files.length + 1).padStart(3, '0') + '.webp', data: result.blob });
+      }
+      const zip = await createZipBlob(files);
+      signal.throwIfAborted();
+      downloadBlob(zip, 'stickers.zip');
+      status.textContent = 'Pacote com ' + files.length + ' stickers gerado.';
+    } catch (error) {
+      status.textContent = signal.aborted ? 'Pacote cancelado.' : error.message;
+    } finally {
+      pack = null;
+      field('pack').textContent = 'Pacote de stickers WebP';
+    }
+  };
+  update(null);
+  return { settings, update };
+}

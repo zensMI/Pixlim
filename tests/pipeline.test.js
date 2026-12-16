@@ -644,3 +644,33 @@ it('fits rotated marks inside the safe area at all nine anchors', async () => {
     name: 'área.1.jpg', date: '2026:12:15 08:23:00', sequence: 12
   }), 'área.1 · 2026:12:15 08:23:00 · 012');
 });
+
+it('matches circular mask extrema and Gaussian alpha against direct references', () => {
+  const width = 17, height = 12;
+  const img = createImageData(width, height);
+  for (let i = 0; i < img.data.length; i++) img.data[i] = (i * 73 + Math.floor(i / 9)) % 256;
+  for (const radius of [1, 2, 4, 8, 20]) {
+    const eroded = erodeAlpha(img, radius);
+    const dilated = dilateAlpha(img, radius);
+    const soft = featherAlpha(img, radius);
+    const blurred = gaussianBlur(img, radius);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        let min = 255, max = 0;
+        for (let dy = -radius; dy <= radius; dy++) {
+          for (let dx = -radius; dx <= radius; dx++) {
+            if (dx * dx + dy * dy > radius * radius) continue;
+            const ix = x + dx, iy = y + dy;
+            const a = ix < 0 || iy < 0 || ix >= width || iy >= height ? 0 : img.data[4 * (iy * width + ix) + 3];
+            min = Math.min(min, a);
+            max = Math.max(max, a);
+          }
+        }
+        const offset = 4 * (y * width + x) + 3;
+        assert.equal(eroded.data[offset], min);
+        assert.equal(dilated.data[offset], max);
+        assert.equal(soft.data[offset], blurred.data[offset]);
+      }
+    }
+  }
+});

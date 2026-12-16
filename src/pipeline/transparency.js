@@ -11,7 +11,7 @@ import {
   luminance,
   parseColor
 } from './image-data.js';
-import { gaussianBlur } from './filters.js';
+import { buildGaussianKernel1D } from './filters.js';
 
 function colorDistance(r1, g1, b1, r2, g2, b2) {
   const dr = r1 - r2;
@@ -210,68 +210,46 @@ export function invertAlpha(img) {
  * Morphological erode (shrink) on the alpha mask by radius in pixels.
  */
 export function erodeAlpha(img, opts = {}) {
-  const radius = Math.max(1, Math.round(typeof opts === 'number' ? opts : (opts.radius ?? 1)));
-  const { width, height, data } = img;
-  const out = cloneImageData(img);
-  const rSq = radius * radius;
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      let minA = 255;
-      for (let dy = -radius; dy <= radius; dy++) {
-        const ny = y + dy;
-        for (let dx = -radius; dx <= radius; dx++) {
-          if (dx * dx + dy * dy > rSq) continue;
-          const nx = x + dx;
-          if (nx < 0 || nx >= width || ny < 0 || ny >= height) {
-            minA = 0;
-          } else {
-            const a = data[(ny * width + nx) * 4 + 3];
-            if (a < minA) minA = a;
-          }
-        }
-      }
-      out.data[(y * width + x) * 4 + 3] = minA;
-    }
-  }
-  return out;
+  return diskExtrema(img, opts, false);
 }
 
-/**
- * Morphological dilate (expand) on the alpha mask by radius in pixels.
- */
 export function dilateAlpha(img, opts = {}) {
-  const radius = Math.max(1, Math.round(typeof opts === 'number' ? opts : (opts.radius ?? 1)));
+  return diskExtrema(img, opts, true);
+}
+
+// Each horizontal chord of the disk is a sliding min/max window. Retain the
+// winning pixel index so color can follow alpha into newly opaque pixels.
+function diskExtrema(img, opts, expand) {
+  const radius = Math.max(1, Math.round(typeof opts === 'number' ? opts : opts.radius ?? 1));
   const { width, height, data } = img;
   const out = cloneImageData(img);
-  const rSq = radius * radius;
-
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      let maxA = 0;
-      let bestIdx = (y * width + x) * 4;
-      for (let dy = -radius; dy <= radius; dy++) {
-        const ny = y + dy;
-        if (ny < 0 || ny >= height) continue;
-        for (let dx = -radius; dx <= radius; dx++) {
-          if (dx * dx + dy * dy > rSq) continue;
-          const nx = x + dx;
-          if (nx < 0 || nx >= width) continue;
-          const nIdx = (ny * width + nx) * 4;
-          const a = data[nIdx + 3];
-          if (a > maxA) {
-            maxA = a;
-            bestIdx = nIdx;
+  const queue = new Int32Array(width);
+  const better = expand ? (a, b) => a > b : (a, b) => a < b;
+  for (let dy = -Math.min(radius, height - 1); dy <= Math.min(radius, height - 1); dy++) {
+    const span = Math.floor(Math.sqrt(radius * radius - dy * dy));
+    for (let y = Math.max(0, -dy); y < Math.min(height, height - dy); y++) {
+      const row = (y + dy) * width * 4;
+      let head = 0, tail = 0, next = 0;
+      for (let x = 0; x < width; x++) {
+        while (next < width && next <= x + span) {
+          const index = row + next++ * 4;
+          while (tail > head && better(data[index + 3], data[queue[tail - 1] + 3])) tail--;
+          queue[tail++] = index;
+        }
+        while (queue[head] < row + (x - span) * 4) head++;
+        const best = queue[head];
+        const i = (y * width + x) * 4;
+        if (!expand && (x < radius || y < radius || x + radius >= width || y + radius >= height)) {
+          out.data[i + 3] = 0;
+        } else if (better(data[best + 3], out.data[i + 3])) {
+          if (expand && data[i + 3] === 0) {
+            out.data[i] = data[best];
+            out.data[i + 1] = data[best + 1];
+            out.data[i + 2] = data[best + 2];
           }
+          out.data[i + 3] = data[best + 3];
         }
       }
-      const dIdx = (y * width + x) * 4;
-      if (data[dIdx + 3] === 0 && maxA > 0) {
-        out.data[dIdx] = data[bestIdx];
-        out.data[dIdx + 1] = data[bestIdx + 1];
-        out.data[dIdx + 2] = data[bestIdx + 2];
-      }
-      out.data[dIdx + 3] = maxA;
     }
   }
   return out;
@@ -284,17 +262,27 @@ export function featherAlpha(img, opts = {}) {
   const radius = typeof opts === 'number' ? opts : (opts.radius ?? 2);
   if (radius <= 0) return cloneImageData(img);
 
-  const alphaImg = createImageData(img.width, img.height);
-  for (let i = 0; i < img.data.length; i += 4) {
-    alphaImg.data[i] = img.data[i + 3];
-    alphaImg.data[i + 1] = img.data[i + 3];
-    alphaImg.data[i + 2] = img.data[i + 3];
-    alphaImg.data[i + 3] = 255;
-  }
-  const blurred = gaussianBlur(alphaImg, { radius });
+  const { width, height, data } = img;
+  const { kernel, r } = buildGaussianKernel1D(radius);
+  const tmp = new Float32Array(width * height);
   const out = cloneImageData(img);
-  for (let i = 0; i < out.data.length; i += 4) {
-    out.data[i + 3] = blurred.data[i];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sum = 0;
+      for (let k = -r; k <= r; k++) {
+        sum += kernel[k + r] * data[(y * width + clamp(x + k, 0, width - 1)) * 4 + 3];
+      }
+      tmp[y * width + x] = sum;
+    }
+  }
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      let sum = 0;
+      for (let k = -r; k <= r; k++) {
+        sum += kernel[k + r] * tmp[clamp(y + k, 0, height - 1) * width + x];
+      }
+      out.data[(y * width + x) * 4 + 3] = clampByte(sum);
+    }
   }
   return out;
 }
@@ -311,25 +299,11 @@ export function strokeOutline(img, opts = {}) {
   const r = Math.max(1, Math.round(strokeW));
   const sc = parseColor(color);
   const { width, height, data } = img;
-  const out = createImageData(width, height);
-  const rSq = r * r;
-
+  const out = dilateAlpha(img, r);
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      let maxNeighborA = 0;
-      for (let dy = -r; dy <= r; dy++) {
-        const ny = y + dy;
-        if (ny < 0 || ny >= height) continue;
-        for (let dx = -r; dx <= r; dx++) {
-          if (dx * dx + dy * dy > rSq) continue;
-          const nx = x + dx;
-          if (nx < 0 || nx >= width) continue;
-          const a = data[(ny * width + nx) * 4 + 3];
-          if (a > maxNeighborA) maxNeighborA = a;
-        }
-      }
-
       const idx = (y * width + x) * 4;
+      const maxNeighborA = out.data[idx + 3];
       const fgA = data[idx + 3] / 255;
 
       if (maxNeighborA >= alphaThreshold) {

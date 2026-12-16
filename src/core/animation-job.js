@@ -25,13 +25,16 @@ export async function processAnimation(bitmap, mode, options, edit) {
         const noisy = runPipeline(frame, [{ op: 'privacyNoise' }]);
         frame.data = noisy.data;
       }
-      if (options.stamps?.length) {
+      if (options.stamps?.length || options.cutout) {
         const { drawStamps } = await import('../pipeline/stamps.js');
         const canvas = createCanvas(frame.width, frame.height);
         const ctx = canvas.getContext('2d');
         ctx.putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
-        await drawStamps(canvas, options.stamps);
-        frame.data = ctx.getImageData(0, 0, frame.width, frame.height).data;
+        const target = options.cutout ? await (await import('../pipeline/cutout.js')).applyCutout(canvas, options.cutout) : canvas;
+        await drawStamps(target, options.stamps);
+        frame.width = target.width;
+        frame.height = target.height;
+        frame.data = target.getContext('2d').getImageData(0, 0, target.width, target.height).data;
       }
       entries.push({ name: `quadro-${String(index + 1).padStart(3, '0')}.png`, data: await encodePNG32(frame) });
     }
@@ -44,7 +47,7 @@ export async function processAnimation(bitmap, mode, options, edit) {
   for (const frame of frames) {
     const canvas = createCanvas(frame.width, frame.height);
     canvas.getContext('2d').putImageData(new ImageData(frame.data, frame.width, frame.height), 0, 0);
-    const output = options.rotation || options.steps?.length || options.stamps?.length
+    const output = options.cutout || options.rotation || options.steps?.length || options.stamps?.length
       ? await edit(canvas, options)
       : renderImage(canvas, options.maxW, options.maxH);
     edited.push(readCanvas(output, frame.delayMs));

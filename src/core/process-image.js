@@ -15,7 +15,7 @@ export async function processImage(bitmap, mode, options) {
     const { processAnimation } = await import('./animation-job.js');
     return processAnimation(bitmap, mode, options, editSource);
   }
-  const source = options.rotation || options.steps?.length || options.stamps?.length ? await editSource(bitmap, options) : bitmap;
+  const source = options.cutout || options.rotation || options.steps?.length || options.stamps?.length ? await editSource(bitmap, options) : bitmap;
   const originalCodec = options.requestedFormat === 'original'
     ? LOCAL_RASTER_FORMATS.find(({ mimeType, decodeOnly }) => mimeType === options.originalType && !decodeOnly)
     : undefined;
@@ -74,7 +74,7 @@ export async function processWithThumbnail(bitmap, mode, options) {
 async function processPreset(bitmap, options) {
   const { exportPresetPack, fitPresetImage, setPrintDensity } = await import('./preset-image.js');
   const { preset, rotation, steps } = options;
-  const source = rotation || steps?.length ? await editSource(bitmap, { ...options, stamps: [] }) : bitmap;
+  const source = options.cutout || rotation || steps?.length ? await editSource(bitmap, { ...options, stamps: [] }) : bitmap;
   if (preset.pack) return exportPresetPack(source, preset, options.stamps);
   const fitted = await drawStamps(fitPresetImage(source, preset), options.stamps);
   const result = await processImage(fitted, preset.maxBytes ? 'target' : 'quality', {
@@ -93,17 +93,22 @@ async function processPreset(bitmap, options) {
   return { ...result, blob, size: blob.size, dpi: preset.dpi };
 }
 
-async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps }) {
+async function editSource(bitmap, { rotation = 0, steps = [], maxW, maxH, stamps, cutout }) {
   const { runPipeline } = await import('../pipeline/pipeline.js');
   const swapsAxes = rotation % 180 !== 0;
   const source = renderImage(bitmap, swapsAxes ? maxH : maxW, swapsAxes ? maxW : maxH);
-  if (!rotation && !steps.length) return drawStamps(source, stamps);
+  async function finish() {
+    if (!cutout) return drawStamps(source, stamps);
+    const { applyCutout } = await import('../pipeline/cutout.js');
+    return drawStamps(await applyCutout(source, cutout), stamps);
+  }
+  if (!rotation && !steps.length) return finish();
   const operations = rotation ? [{ op: 'rotate90', steps: rotation / 90 }, ...steps] : steps;
   const edited = runPipeline(source, operations);
   source.width = edited.width;
   source.height = edited.height;
   source.getContext('2d').putImageData(edited, 0, 0);
-  return drawStamps(source, stamps);
+  return finish();
 }
 
 async function encodeAdditionalFormat(bitmap, mode, options, codec) {

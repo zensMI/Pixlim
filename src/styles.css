@@ -1032,3 +1032,14 @@ body {
 
 #annotation-canvas { display: block; width: 100%; height: auto; cursor: crosshair; touch-action: none; }
 #signature-result { overflow-wrap: anywhere; }
+
+#cutout-canvas {
+  display: block;
+  max-width: 100%;
+  max-height: 65vh;
+  margin: .6rem auto;
+  background: repeating-conic-gradient(#404048 0 25%, #25252a 0 50%) 0 0 / 20px 20px;
+  touch-action: none;
+  cursor: crosshair;
+}
+#cutout-panel input[type=file] { max-width: 100%; min-width: 0; }
