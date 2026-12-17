@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test-and-build:
+    name: Test, Build & Package (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Run unit & integration test suite
+        run: npm test
+
+      - name: Build static PWA bundle
+        run: npm run build
+
+      - name: Build portable single-file HTML
+        run: npm run build:single
+
+      - name: Package M20 integrations
+        run: npm run package:integrations
+
+      - name: Verify release readiness
+        run: npm run verify:release
+
+      - name: Upload build artifacts (Node 22)
+        if: matrix.node == 22
+        uses: actions/upload-artifact@v4
+        with:
+          name: pixlim-dist-packages
+          path: |
+            dist/pixlim-single.html
+            dist/packages/
+          retention-days: 14
