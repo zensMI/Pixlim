@@ -1,0 +1,61 @@
+{
+  "name": "Optimize Images with Pixlim",
+  "description": "Recipe for an Apple Shortcut that compresses/converts images through the local Pixlim CLI (macOS).",
+  "version": "1.0.0",
+  "platforms": ["macOS"],
+  "input": {
+    "types": ["public.image"],
+    "acceptsMultiple": true,
+    "sources": ["Finder Quick Action", "Share Sheet", "Ask Each Time"]
+  },
+  "parameters": [
+    {
+      "name": "format",
+      "label": "Output format",
+      "type": "choice",
+      "options": ["webp", "avif", "jpeg", "png"],
+      "default": "webp"
+    },
+    {
+      "name": "quality",
+      "label": "Quality",
+      "type": "number",
+      "min": 1,
+      "max": 100,
+      "default": 82
+    },
+    {
+      "name": "cliPath",
+      "label": "Path to cli/pixlim-cli.js",
+      "type": "text",
+      "default": "/path/to/pixlim/cli/pixlim-cli.js"
+    }
+  ],
+  "steps": [
+    {
+      "action": "is.workflow.actions.ask",
+      "parameters": { "question": "Output format (webp, avif, jpeg, png)?", "default": "webp", "variable": "format" }
+    },
+    {
+      "action": "is.workflow.actions.ask",
+      "parameters": { "question": "Quality (1-100)?", "inputType": "Number", "default": 82, "variable": "quality" }
+    },
+    {
+      "action": "is.workflow.actions.repeat.each",
+      "parameters": { "input": "Shortcut Input" }
+    },
+    {
+      "action": "is.workflow.actions.runshellscript",
+      "parameters": {
+        "shell": "/bin/zsh",
+        "input": "Repeat Item",
+        "inputMode": "as arguments",
+        "script": "CLI=\"${PIXLIM_CLI:-$HOME/pixlim/cli/pixlim-cli.js}\"\nfor f in \"$@\"; do\n  /usr/bin/env node \"$CLI\" \"$f\" --format \"${PIXLIM_FORMAT:-webp}\" --quality \"${PIXLIM_QUALITY:-82}\"\ndone"
+      }
+    },
+    {
+      "action": "is.workflow.actions.shownotification",
+      "parameters": { "title": "Pixlim", "body": "Images optimized" }
+    }
+  ]
+}

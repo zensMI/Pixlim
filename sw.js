@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pixlim-v52';
+const CACHE_NAME = 'pixlim-v54';
 const ASSETS = [
   './',
   './index.html',
@@ -136,7 +136,21 @@ const ASSETS = [
   './public/codecs/psd/read.js',
   './public/codecs/raster/pixlim_raster.wasm',
   './src/codecs/wasm-codecs.js',
-  './src/utils/history.js'
+  './src/utils/history.js',
+  './src/ai/onnx-m16.js',
+  './src/ai/plate-detect.js',
+  './src/ai/colorize.js',
+  './src/ai/night-denoise.js',
+  './src/ai/face-restore.js',
+  './src/ai/inpaint.js',
+  './src/ai/ocr-translate.js',
+  './src/core/plugin-hooks.js',
+  './src/core/whitelabel.js',
+  './src/core/ecosystem-tools.js',
+  './src/core/pwa-perf.js',
+  './src/ui/ux-pro.js',
+  './src/ui/a11y-tools.js',
+  './src/ui/i18n-packs.js'
 ];
 
 self.addEventListener('install', (event) => {

@@ -1,0 +1,51 @@
+{
+  "bundleid": "com.pixlim.optimize",
+  "name": "Pixlim Optimize",
+  "description": "Compress and convert images locally with the Pixlim CLI.",
+  "version": "1.0.0",
+  "category": "Productivity",
+  "createdby": "Pixlim",
+  "webaddress": "",
+  "readme": "Type `pixlim <path>` to optimize an image or folder (WebP, quality 82). Set PIXLIM_CLI to the absolute path of cli/pixlim-cli.js.",
+  "variables": {
+    "PIXLIM_CLI": "/path/to/pixlim/cli/pixlim-cli.js",
+    "PIXLIM_FORMAT": "webp",
+    "PIXLIM_QUALITY": "82"
+  },
+  "objects": [
+    {
+      "uid": "A1B2C3D4-0001-4000-8000-000000000001",
+      "type": "alfred.workflow.input.keyword",
+      "version": 1,
+      "config": {
+        "keyword": "pixlim",
+        "argumenttype": 0,
+        "withspace": true,
+        "title": "Optimize image with Pixlim",
+        "subtext": "Path to an image or folder"
+      }
+    },
+    {
+      "uid": "A1B2C3D4-0002-4000-8000-000000000002",
+      "type": "alfred.workflow.action.script",
+      "version": 2,
+      "config": {
+        "type": 0,
+        "escaping": 102,
+        "concurrently": false,
+        "script": "CLI=\"${PIXLIM_CLI:-$HOME/pixlim/cli/pixlim-cli.js}\"\n/usr/bin/env node \"$CLI\" \"{query}\" --format \"${PIXLIM_FORMAT:-webp}\" --quality \"${PIXLIM_QUALITY:-82}\"",
+        "scriptargtype": 0
+      }
+    }
+  ],
+  "connections": {
+    "A1B2C3D4-0001-4000-8000-000000000001": [
+      {
+        "destinationuid": "A1B2C3D4-0002-4000-8000-000000000002",
+        "modifiers": 0,
+        "modifiersubtext": "",
+        "vitoclose": false
+      }
+    ]
+  }
+}

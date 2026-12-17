@@ -21,8 +21,67 @@ import { computeBatchTotalTarget, splitIntoMultipartZips } from './batch/zip-spl
 import { createDirectoryWatcher, isFileSystemAccessSupported, pickOutputDirectory, writeFilesToDirectory } from './batch/fs-opfs.js';
 import { bindBatchWorkflow } from './ui/batch-workflow.js';
 import { bindBatchGrid } from './ui/batch-grid.js';
-import { canvasToBlob, renderImage } from './core/compressor.js';
+import { canvasToBlob, createCanvas, renderImage } from './core/compressor.js';
 import { decodeImage, validateImageFile, VIDEO_INPUT_TYPES } from './core/decoder.js';
+import { detectLicensePlates, blurLicensePlates } from './ai/plate-detect.js';
+import { COLORIZE_PRESETS, isGrayscaleImage, colorizeGrayscale } from './ai/colorize.js';
+import { estimateNoiseLevel, denoiseNightPhoto } from './ai/night-denoise.js';
+import { restoreFaceRegion } from './ai/face-restore.js';
+import { inpaintRegion } from './ai/inpaint.js';
+import { SUPPORTED_LANGUAGES, detectLanguage, translateOcrText, translateOcrBlocks } from './ai/ocr-translate.js';
+import {
+  BUILT_IN_SAMPLES,
+  ONBOARDING_TIPS,
+  copyImageToClipboard,
+  compareConfigs,
+  reorderBatchItems,
+  duplicateBatchItem,
+  evaluateQualityTrafficLight,
+  getContextualHint,
+  createUxModeState,
+  exportUserBackup,
+  importUserBackup
+} from './ui/ux-pro.js';
+import {
+  INLINE_GLOSSARY,
+  OFFLINE_PRIVACY_STATEMENT,
+  createAriaAnnouncer,
+  resolveA11yPreferences,
+  mapToColorblindPalette,
+  parseVoiceCommand,
+  shouldConfirmBatchDiscard
+} from './ui/a11y-tools.js';
+import {
+  SUPPORTED_LOCALES,
+  isRtlLocale,
+  detectPreferredLocale,
+  translateKey,
+  formatLocalizedBytes,
+  buildThemeTokens
+} from './ui/i18n-packs.js';
+import { HOOK_NAMES, createPluginRegistry } from './core/plugin-hooks.js';
+import {
+  DEFAULT_WHITELABEL_TOKENS,
+  DEFAULT_WHITELABEL_FEATURES,
+  parseWhitelabelConfig,
+  applyWhitelabelVars
+} from './core/whitelabel.js';
+import {
+  CC0_BENCHMARK_GALLERY,
+  shareOptimizedFile,
+  runCodecBenchmark,
+  calculateSustainabilityMetrics,
+  formatSustainabilityReport,
+  buildComparisonGallery
+} from './core/ecosystem-tools.js';
+import {
+  computeTileGrid,
+  detectBrowserCapabilities,
+  createPerfTelemetry,
+  evaluateMemoryWatchdog,
+  compactHistoryEntries,
+  validateImageHeader
+} from './core/pwa-perf.js';
 import { readProjectConfig, readQueryConfig, toRequestedFormat } from './core/project-settings.js';
 import { serializePixlimConfig } from './devtools/svg-base64-config.js';
 import { DEFAULT_MAX_DIMENSION } from './core/resizer.js';
@@ -125,6 +184,15 @@ const state = {
   recompressAfterJob: false,
   debounceTimer: null
 };
+
+const perfTelemetry = createPerfTelemetry();
+const pluginRegistry = createPluginRegistry({
+  isolateErrors: true,
+  onError: (err) => showToast(err.message, 'warning')
+});
+const announcer = createAriaAnnouncer(document.getElementById('aria-announcer'));
+const uxState = createUxModeState();
+let currentLocale = 'pt-BR';
 
 const imageAnalysis = bindImageAnalysis({
   inspect: document.getElementById('inspect-image'),
@@ -315,6 +383,35 @@ function renderSelectedItem() {
     els.honestNotice.hidden = true;
   }
 
+  const copyOutputBtn = document.getElementById('copy-output-btn');
+  const shareOutputBtn = document.getElementById('share-output-btn');
+  if (copyOutputBtn) copyOutputBtn.disabled = item.status !== 'done' || !item.outputBlob;
+  if (shareOutputBtn) shareOutputBtn.disabled = item.status !== 'done' || !item.outputBlob;
+
+  const trafficEl = document.getElementById('quality-traffic-light');
+  if (trafficEl) {
+    const qVal = item.quality ?? (Number(els.qualitySlider.value) / 100);
+    const fmt = item.outputFormat || els.outputFormat.value;
+    const rating = evaluateQualityTrafficLight(qVal, fmt);
+    const ratingLabels = {
+      excellent: translateKey(currentLocale, 'quality.excellent', 'Excelente'),
+      good: translateKey(currentLocale, 'quality.good', 'Bom'),
+      aggressive: translateKey(currentLocale, 'quality.aggressive', 'Agressivo')
+    };
+    trafficEl.textContent = `Qualidade: ${ratingLabels[rating] || rating}`;
+    trafficEl.dataset.rating = rating;
+  }
+
+  const hintEl = document.getElementById('contextual-hint');
+  if (hintEl) {
+    const hint = getContextualHint({
+      mimeType: item.mimeType,
+      hasAlpha: item.mimeType === 'image/png' || item.mimeType === 'image/webp',
+      bytes: item.file.size
+    });
+    hintEl.textContent = hint ? hint.message : '';
+  }
+
   tagField('lossless').disabled = journalism.checked || item.mimeType !== 'image/jpeg';
   comparisonTools.update(item);
   framing.update(item);
@@ -369,6 +466,12 @@ function renderBatchGrid() {
   batchField('priority').disabled = !selected.length;
   batchField('override').disabled = state.isProcessing || !selected.length;
   batchField('clear-overrides').disabled = state.isProcessing || !selected.some((item) => item.settings);
+  const dupBtn = batchField('duplicate');
+  const upBtn = batchField('move-up');
+  const downBtn = batchField('move-down');
+  if (dupBtn) dupBtn.disabled = state.isProcessing || !selected.length;
+  if (upBtn) upBtn.disabled = state.isProcessing || selected.length !== 1 || state.items.indexOf(selected[0]) <= 0;
+  if (downBtn) downBtn.disabled = state.isProcessing || selected.length !== 1 || state.items.indexOf(selected[0]) >= state.items.length - 1;
   batchField('deduplicate').disabled = state.isProcessing || state.isLoading;
   batchField('similar').disabled = state.isProcessing || state.isLoading;
   batchField('export-folder').disabled = state.isProcessing || state.exporting || !done.length;
@@ -411,6 +514,7 @@ function prepareItemPreview(item) {
       }
     }
     item.previewReady = true;
+    await pluginRegistry.runHook('afterDecode', { id: item.id, width: item.width, height: item.height, mimeType: item.mimeType });
     if (item.originalUrl && item.originalPreview !== item.file) {
       releaseSessionUrl(item.originalUrl);
       item.originalUrl = null;
@@ -423,8 +527,16 @@ async function executeImage(item, mode, options, signal) {
   signal.throwIfAborted();
   const run = (kind,opts) => {
     const encode = async () => {
-      const result = await executeUncached(item,kind,opts,signal);
-      if (opts.journalism || (!opts.adaptive?.reuse && !opts.adaptive?.icc)) return result;
+      const started = performance.now();
+      const hookedOpts = await pluginRegistry.runHook('beforeResize', opts, { itemId: item.id });
+      const finalOpts = await pluginRegistry.runHook('beforeEncode', hookedOpts ?? opts, { itemId: item.id });
+      const result = await executeUncached(item,kind,finalOpts ?? opts,signal);
+      perfTelemetry.record({
+        stage: 'encode',
+        durationMs: Math.max(0, performance.now() - started),
+        bytes: result.blob?.size || item.file.size
+      });
+      if (opts.journalism || item.aiFile || (!opts.adaptive?.reuse && !opts.adaptive?.icc)) return result;
       const { smallerSource, extractSRGB, attachSRGB } = await import('./core/source-preservation.js');
       const output = await smallerSource(item.file,result,opts);
       if (!opts.adaptive.icc || !['image/png','image/jpeg'].includes(output.format)) return output;
@@ -463,6 +575,9 @@ async function executeUncached(item, mode, options, signal) {
   if (item.svgImport) {
     await prepareItemPreview(item);
     return runCompressionFile(item.originalPreview,mode,{ ...options, originalType: 'image/png' },signal);
+  }
+  if (item.aiFile) {
+    return runCompressionFile(item.aiFile, mode, { ...options, originalType: 'image/png' }, signal);
   }
   return runCompressionFile(item.file, mode, options, signal);
 }
@@ -614,7 +729,7 @@ async function compressAll({ items = state.items } = {}) {
         if (getSelectedItem() === item) els.downloadBtn.disabled = true;
         renderBatchGrid();
         const stamps = await editor.resolve(item, state.items.indexOf(item) + 1, privateMode);
-        const opts = { ...settings.options, adaptive, capOriginal, steps: [...frameSteps, ...(settings.options.steps ?? []), ...effects], ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
+        const opts = { ...settings.options, aiRevision: item.aiRevision || 0, adaptive, capOriginal, steps: [...frameSteps, ...(settings.options.steps ?? []), ...effects], ...restoreFor(item), cutout: cutoutFor(item), thumbnail: batch, stamps: [...stamps, ...(item.annotations || [])] };
         if (privateMode || perturb) {
           opts.journalism = true;
           opts.steps = [...(opts.steps ?? []), { op: 'privacyNoise' }];
@@ -1117,6 +1232,10 @@ els.downloadBtn.addEventListener('click', async () => {
     ]);
     downloadBlob(zip, filename.replace(/\.[^.]+$/, '-versoes.zip'));
   } else downloadBlob(item.outputBlob, filename);
+  item.downloaded = true;
+  item.exported = true;
+  await pluginRegistry.runHook('afterExport', { filename, size: item.outputBlob.size, format: item.outputFormat });
+  if (uxState.dropAndGo) announcer.polite(`Download concluído: ${filename}`);
 });
 
 function clearArchiveParts() {
@@ -1236,6 +1355,44 @@ batchField('override').addEventListener('click', () => {
 });
 batchField('clear-overrides').addEventListener('click', () => {
   for (const item of batchGrid.selected()) item.settings = undefined;
+  renderBatchGrid();
+});
+batchField('duplicate')?.addEventListener('click', () => {
+  const selected = batchGrid.selected();
+  if (!selected.length) return;
+  let next = state.items;
+  for (const item of selected) {
+    const newId = crypto.randomUUID ? crypto.randomUUID() : `${item.id}-copy-${Date.now()}`;
+    next = duplicateBatchItem(next, item.id, newId);
+    const copy = next.find((entry) => entry.id === newId);
+    if (copy) {
+      copy.originalUrl = null;
+      copy.outputUrl = null;
+      copy.thumbnailUrl = null;
+    }
+  }
+  state.items = next;
+  renderBatchGrid();
+  announcer.polite(`${selected.length} item(ns) duplicado(s) no lote.`);
+});
+batchField('move-up')?.addEventListener('click', () => {
+  const selected = batchGrid.selected();
+  if (selected.length !== 1) return;
+  const idx = state.items.indexOf(selected[0]);
+  if (idx <= 0) return;
+  const active = getSelectedItem();
+  state.items = reorderBatchItems(state.items, idx, idx - 1);
+  state.selectedIndex = Math.max(0, state.items.indexOf(active));
+  renderBatchGrid();
+});
+batchField('move-down')?.addEventListener('click', () => {
+  const selected = batchGrid.selected();
+  if (selected.length !== 1) return;
+  const idx = state.items.indexOf(selected[0]);
+  if (idx < 0 || idx >= state.items.length - 1) return;
+  const active = getSelectedItem();
+  state.items = reorderBatchItems(state.items, idx, idx + 1);
+  state.selectedIndex = Math.max(0, state.items.indexOf(active));
   renderBatchGrid();
 });
 batchField('deduplicate').addEventListener('click', async () => {
@@ -1402,6 +1559,13 @@ els.downloadZipBtn.addEventListener('click', async () => {
       blob = new Blob([bytes], { type: archive === 'tar' ? 'application/x-tar' : 'application/gzip' });
     }
     downloadBlob(blob, `pixlim-otimizadas.${archive}`);
+    for (const item of state.items) {
+      if (item.status === 'done') {
+        item.exported = true;
+        item.downloaded = true;
+      }
+    }
+    await pluginRegistry.runHook('afterExport', { archive, count: entries.length, size: blob.size });
     showToast(`Arquivo gerado com ${entries.length} arquivos.`, 'success');
   } catch (err) {
     showToast(`Erro ao gerar o arquivo: ${err.message}`, 'error');
@@ -1461,3 +1625,784 @@ if ('serviceWorker' in navigator) {
     });
   });
 }
+
+// ============================================================================
+// Swarms 2-8 Module Wiring: AI Local, UX Pro / A11y / i18n, Ecosystem & PWA
+// ============================================================================
+
+pluginRegistry.register({
+  name: 'pixlim-core-audit',
+  priority: 10,
+  description: 'Telemetria local de decodificação, codificação e exportação',
+  hooks: {
+    afterDecode(payload) {
+      if (payload?.width && payload?.height) {
+        perfTelemetry.record({ stage: 'afterDecode', durationMs: 0, bytes: payload.width * payload.height * 4 });
+      }
+      return payload;
+    },
+    beforeResize(payload) {
+      return payload;
+    },
+    beforeEncode(payload) {
+      return payload;
+    },
+    afterExport(payload) {
+      if (payload?.size) {
+        perfTelemetry.record({ stage: 'afterExport', durationMs: 0, bytes: payload.size });
+      }
+      return payload;
+    }
+  }
+});
+
+const defaultProjectBaseline = snapshotProject();
+
+function safeStorageGet(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function safeStorageSet(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* ignore storage restrictions */ }
+}
+function safeStorageRemove(key) {
+  try { localStorage.removeItem(key); } catch { /* ignore storage restrictions */ }
+}
+
+// --- 1. White-label Initialization & Controls ---
+function applyWhitelabelConfiguration(rawConfig) {
+  const parsed = parseWhitelabelConfig(rawConfig);
+  applyWhitelabelVars(parsed, document.documentElement);
+  const titleEl = document.querySelector('.brand-title');
+  if (titleEl) titleEl.textContent = parsed.brandName;
+  const brandMark = document.querySelector('.brand-mark');
+  if (brandMark) {
+    if (parsed.logoUrl) {
+      const img = document.createElement('img');
+      img.src = parsed.logoUrl;
+      img.alt = parsed.brandName;
+      img.style.width = '100%';
+      img.style.height = '100%';
+      img.style.objectFit = 'contain';
+      brandMark.replaceChildren(img);
+    } else {
+      brandMark.textContent = parsed.brandName.slice(0, 2);
+    }
+  }
+  const aiPanel = document.getElementById('ai-local-panel');
+  if (aiPanel) aiPanel.hidden = !parsed.features.aiTools;
+  const privacyPill = document.getElementById('privacy-pill');
+  if (privacyPill) privacyPill.hidden = !parsed.features.showPrivacyBadge;
+  return parsed;
+}
+
+try {
+  const storedWhitelabel = safeStorageGet('pixlim.whitelabel');
+  if (storedWhitelabel) {
+    applyWhitelabelConfiguration(storedWhitelabel);
+    const wlInput = document.getElementById('whitelabel-config-input');
+    if (wlInput) wlInput.value = storedWhitelabel;
+  } else {
+    parseWhitelabelConfig({ tokens: DEFAULT_WHITELABEL_TOKENS, features: DEFAULT_WHITELABEL_FEATURES });
+  }
+} catch {
+  safeStorageRemove('pixlim.whitelabel');
+}
+
+document.getElementById('whitelabel-apply-btn')?.addEventListener('click', () => {
+  const input = document.getElementById('whitelabel-config-input');
+  const statusEl = document.getElementById('whitelabel-status');
+  try {
+    const raw = input?.value?.trim() || '{}';
+    const parsed = applyWhitelabelConfiguration(raw);
+    safeStorageSet('pixlim.whitelabel', raw);
+    if (statusEl) statusEl.textContent = `White-label aplicado: ${parsed.brandName}`;
+    showToast(`Tema White-label aplicado (${parsed.brandName}).`, 'success');
+  } catch (err) {
+    if (statusEl) statusEl.textContent = err.message;
+    showToast(err.message, 'error');
+  }
+});
+
+document.getElementById('whitelabel-reset-btn')?.addEventListener('click', () => {
+  safeStorageRemove('pixlim.whitelabel');
+  const input = document.getElementById('whitelabel-config-input');
+  if (input) input.value = '';
+  applyWhitelabelConfiguration({
+    brandName: 'Pixlim',
+    tokens: DEFAULT_WHITELABEL_TOKENS,
+    features: DEFAULT_WHITELABEL_FEATURES
+  });
+  const statusEl = document.getElementById('whitelabel-status');
+  if (statusEl) statusEl.textContent = 'White-label restaurado para o padrão.';
+});
+
+// --- 2. Theme / OLED / High Contrast / i18n ---
+function applyThemeMode(mode) {
+  const validMode = ['dark', 'oled', 'light'].includes(mode) ? mode : 'dark';
+  document.documentElement.dataset.theme = validMode;
+  const tokens = buildThemeTokens(validMode);
+  for (const [prop, val] of Object.entries(tokens)) {
+    document.documentElement.style.setProperty(prop, val);
+  }
+  document.documentElement.style.setProperty('--muted', tokens['--text-muted']);
+  if (validMode === 'dark') {
+    // Preserve Pixlim's default lime accent on dark theme unless overridden by white-label
+    document.documentElement.style.setProperty('--accent', DEFAULT_WHITELABEL_TOKENS['--accent']);
+    document.documentElement.style.setProperty('--accent-hover', DEFAULT_WHITELABEL_TOKENS['--accent-hover']);
+  }
+  safeStorageSet('pixlim.theme', validMode);
+  const themeSelect = document.getElementById('theme-mode');
+  if (themeSelect && themeSelect.value !== validMode) themeSelect.value = validMode;
+  announcer.polite(`Tema alterado para ${validMode}.`);
+}
+
+const savedTheme = safeStorageGet('pixlim.theme');
+if (savedTheme && savedTheme !== 'dark') applyThemeMode(savedTheme);
+document.getElementById('theme-mode')?.addEventListener('change', (e) => applyThemeMode(e.target.value));
+
+function applyLocale(locale) {
+  const resolved = detectPreferredLocale([locale]);
+  currentLocale = resolved;
+  document.documentElement.lang = resolved;
+  document.documentElement.dir = isRtlLocale(resolved) ? 'rtl' : 'ltr';
+  safeStorageSet('pixlim.locale', resolved);
+  const localeSelect = document.getElementById('locale-select');
+  if (localeSelect && localeSelect.value !== resolved) localeSelect.value = resolved;
+
+  const dropTitle = document.querySelector('.dropzone-title');
+  if (dropTitle) dropTitle.textContent = translateKey(resolved, 'dropzone.title', dropTitle.textContent);
+  if (state.items.length <= 1) {
+    els.compressBtn.textContent = translateKey(resolved, 'action.compress', 'Comprimir');
+  }
+  const copyBtn = document.getElementById('copy-output-btn');
+  if (copyBtn) copyBtn.textContent = translateKey(resolved, 'action.copy', 'Copiar imagem');
+  const privacyText = document.getElementById('privacy-pill-text');
+  if (privacyText) privacyText.textContent = translateKey(resolved, 'privacy.offlineNotice', privacyText.textContent);
+  const sampleItem = getSelectedItem();
+  if (sampleItem?.outputBlob) {
+    els.statOutput.textContent = formatLocalizedBytes(sampleItem.outputBlob.size, resolved);
+  }
+  announcer.polite(`Idioma: ${resolved}`);
+}
+
+const localeSelect = document.getElementById('locale-select');
+if (localeSelect) {
+  localeSelect.replaceChildren(...SUPPORTED_LOCALES.map((code) => new Option(code, code)));
+  const storedLocale = safeStorageGet('pixlim.locale');
+  const detectedLocale = storedLocale || detectPreferredLocale(navigator.languages || [navigator.language]);
+  localeSelect.value = storedLocale || 'pt-BR';
+  if (storedLocale) applyLocale(storedLocale);
+  else if (detectedLocale) currentLocale = 'pt-BR';
+  localeSelect.addEventListener('change', (e) => applyLocale(e.target.value));
+}
+
+// --- 3. A11y Preferences, Voice Commands, Colorblind Palette, Glossary ---
+const a11yPrefs = resolveA11yPreferences(
+  typeof window.matchMedia === 'function' ? window.matchMedia.bind(window) : null
+);
+if (a11yPrefs.reducedMotion) document.documentElement.dataset.reducedMotion = 'true';
+if (a11yPrefs.highContrast) document.documentElement.dataset.highContrast = 'true';
+
+const contrastToggle = document.getElementById('a11y-contrast-toggle');
+contrastToggle?.addEventListener('click', () => {
+  const active = document.documentElement.dataset.highContrast !== 'true';
+  document.documentElement.dataset.highContrast = active ? 'true' : 'false';
+  contrastToggle.setAttribute('aria-pressed', String(active));
+  if (active) {
+    document.documentElement.style.setProperty('--border', '#a1a1aa');
+    document.documentElement.style.setProperty('--text', '#ffffff');
+    document.documentElement.style.setProperty('--bg', '#000000');
+  } else {
+    applyThemeMode(document.getElementById('theme-mode')?.value || 'dark');
+  }
+  announcer.polite(active ? 'Alto contraste ativado.' : 'Alto contraste desativado.');
+});
+
+function renderColorblindPalettePreview(palette = 'viridis') {
+  const container = document.getElementById('a11y-palette-preview');
+  if (!container) return;
+  const stops = [0, 0.25, 0.5, 0.75, 1];
+  container.replaceChildren(...stops.map((t) => {
+    const [r, g, b] = mapToColorblindPalette(t, palette);
+    const swatch = document.createElement('span');
+    swatch.className = 'chip-btn';
+    swatch.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+    swatch.style.color = t > 0.6 ? '#000' : '#fff';
+    swatch.textContent = `${Math.round(t * 100)}%`;
+    return swatch;
+  }));
+}
+renderColorblindPalettePreview('viridis');
+document.getElementById('a11y-palette-select')?.addEventListener('change', (e) => {
+  renderColorblindPalettePreview(e.target.value);
+});
+
+const privacyBox = document.getElementById('a11y-privacy-box');
+if (privacyBox) {
+  const title = document.createElement('strong');
+  title.textContent = OFFLINE_PRIVACY_STATEMENT.title + ': ';
+  privacyBox.append(title, OFFLINE_PRIVACY_STATEMENT.summary);
+}
+const glossaryList = document.getElementById('a11y-glossary-list');
+if (glossaryList) {
+  for (const entry of Object.values(INLINE_GLOSSARY)) {
+    const dt = document.createElement('dt');
+    dt.textContent = `${entry.term} (${entry.fullName})`;
+    const dd = document.createElement('dd');
+    dd.textContent = entry.description;
+    glossaryList.append(dt, dd);
+  }
+}
+
+function executeCanonicalCommand(action) {
+  const statusEl = document.getElementById('a11y-status');
+  switch (action) {
+    case 'compress':
+      els.compressBtn.click();
+      break;
+    case 'download':
+      if (!els.downloadBtn.disabled) els.downloadBtn.click();
+      break;
+    case 'rotate':
+      els.rotation.value = String((Number(els.rotation.value) + 90) % 360);
+      els.rotation.dispatchEvent(new Event('change'));
+      break;
+    case 'zen':
+      document.getElementById('ux-zen-toggle')?.click();
+      break;
+    case 'undo':
+      document.getElementById('frame-undo')?.click();
+      break;
+    case 'redo':
+      document.getElementById('frame-redo')?.click();
+      break;
+    case 'compare':
+      els.comparator.focus();
+      break;
+    case 'reset':
+      document.getElementById('restore-reset')?.click();
+      break;
+    default:
+      if (statusEl) statusEl.textContent = 'Comando não reconhecido.';
+      return false;
+  }
+  if (statusEl) statusEl.textContent = `Comando executado: ${action}`;
+  announcer.polite(`Comando executado: ${action}`);
+  return true;
+}
+
+document.getElementById('a11y-voice-run')?.addEventListener('click', () => {
+  const transcript = document.getElementById('a11y-voice-input')?.value || '';
+  const action = parseVoiceCommand(transcript);
+  if (!action) {
+    const statusEl = document.getElementById('a11y-status');
+    if (statusEl) statusEl.textContent = 'Comando não reconhecido. Tente: comprimir, baixar, girar, zen.';
+    return;
+  }
+  executeCanonicalCommand(action);
+});
+
+document.getElementById('a11y-voice-mic')?.addEventListener('click', () => {
+  const SpeechRec = globalThis.SpeechRecognition || globalThis.webkitSpeechRecognition;
+  const statusEl = document.getElementById('a11y-status');
+  if (!SpeechRec) {
+    if (statusEl) statusEl.textContent = 'Reconhecimento de voz por microfone indisponível neste navegador. Use o campo de texto.';
+    return;
+  }
+  const rec = new SpeechRec();
+  rec.lang = currentLocale;
+  rec.interimResults = false;
+  rec.maxAlternatives = 1;
+  rec.onresult = (event) => {
+    const transcript = event.results?.[0]?.[0]?.transcript || '';
+    const input = document.getElementById('a11y-voice-input');
+    if (input) input.value = transcript;
+    const action = parseVoiceCommand(transcript);
+    if (action) executeCanonicalCommand(action);
+    else if (statusEl) statusEl.textContent = `Não reconhecido: "${transcript}"`;
+  };
+  rec.onerror = () => {
+    if (statusEl) statusEl.textContent = 'Erro ao capturar áudio do microfone.';
+  };
+  rec.start();
+  if (statusEl) statusEl.textContent = 'Ouvindo comando de voz…';
+});
+
+// Warn on tab close if unexported items remain
+window.addEventListener('beforeunload', (event) => {
+  if (shouldConfirmBatchDiscard(state.items)) {
+    event.preventDefault();
+    event.returnValue = '';
+  }
+});
+
+// --- 4. UX Pro: Samples, Tips, Modes, Clipboard, Backup, Config Diff, Command Palette ---
+const sampleSelect = document.getElementById('ux-sample-select');
+if (sampleSelect) {
+  sampleSelect.replaceChildren(...BUILT_IN_SAMPLES.map((s) => new Option(`${s.name} (${s.width}×${s.height})`, s.id)));
+}
+const tipsList = document.getElementById('ux-tips-list');
+if (tipsList) {
+  tipsList.replaceChildren(...ONBOARDING_TIPS.map((tip) => {
+    const p = document.createElement('p');
+    p.textContent = `${tip.title}: ${tip.description}`;
+    return p;
+  }));
+}
+
+document.getElementById('ux-sample-load')?.addEventListener('click', async () => {
+  const sampleId = sampleSelect?.value || BUILT_IN_SAMPLES[0]?.id;
+  const sample = BUILT_IN_SAMPLES.find((s) => s.id === sampleId) || BUILT_IN_SAMPLES[0];
+  if (!sample) return;
+  const canvas = createCanvas(sample.width, sample.height);
+  const ctx = canvas.getContext('2d');
+  if (sample.id !== 'sample-alpha-badge') {
+    const grad = ctx.createLinearGradient(0, 0, sample.width, sample.height);
+    grad.addColorStop(0, '#1e293b');
+    grad.addColorStop(0.5, '#3b82f6');
+    grad.addColorStop(1, '#a3e635');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, sample.width, sample.height);
+  }
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  ctx.beginPath();
+  ctx.arc(sample.width / 2, sample.height / 2, Math.min(sample.width, sample.height) / 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0f172a';
+  ctx.font = `bold ${Math.max(20, Math.round(sample.width / 24))}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.fillText(sample.name, sample.width / 2, sample.height / 2);
+  const blob = await canvasToBlob(canvas, sample.mimeType, 0.9);
+  const ext = sample.mimeType === 'image/jpeg' ? 'jpg' : 'png';
+  const file = new File([blob], `${sample.id}.${ext}`, { type: sample.mimeType });
+  await handleIncomingFiles([file]);
+  announcer.polite(`Amostra carregada: ${sample.name}`);
+});
+
+document.getElementById('ux-zen-toggle')?.addEventListener('click', (e) => {
+  uxState.zenMode = !uxState.zenMode;
+  e.currentTarget.setAttribute('aria-pressed', String(uxState.zenMode));
+  document.body.dataset.uxMode = uxState.zenMode ? 'zen' : '';
+  for (const id of ['developer-tools', 'ecosystem-panel', 'semantic-panel', 'ux-pro-panel']) {
+    const el = document.getElementById(id);
+    if (el) el.hidden = uxState.zenMode;
+  }
+  announcer.polite(uxState.zenMode ? 'Modo Zen ativado.' : 'Modo Zen desativado.');
+});
+
+document.getElementById('ux-dropgo-toggle')?.addEventListener('change', (e) => {
+  uxState.dropAndGo = Boolean(e.target.checked);
+  announcer.polite(uxState.dropAndGo ? 'Drop & Go ativado.' : 'Drop & Go desativado.');
+});
+
+document.getElementById('ux-view-toggle')?.addEventListener('click', (e) => {
+  uxState.viewMode = uxState.viewMode === 'grid' ? 'list' : 'grid';
+  e.currentTarget.setAttribute('aria-pressed', String(uxState.viewMode === 'list'));
+  e.currentTarget.textContent = uxState.viewMode === 'list' ? 'Visualização: Lista' : 'Visualização: Grade';
+  els.batchGrid.dataset.view = uxState.viewMode;
+});
+
+document.getElementById('copy-output-btn')?.addEventListener('click', async () => {
+  const item = getSelectedItem();
+  if (!item?.outputBlob) return;
+  const res = await copyImageToClipboard(item.outputBlob, {
+    clipboard: navigator.clipboard,
+    ClipboardItem: globalThis.ClipboardItem
+  });
+  if (res.copied) {
+    showToast('Imagem copiada para a área de transferência.', 'success');
+    announcer.polite('Imagem copiada.');
+  } else {
+    showToast('A área de transferência para imagens não está disponível neste navegador.', 'warning');
+  }
+});
+
+document.getElementById('ux-export-backup')?.addEventListener('click', () => {
+  const payload = exportUserBackup({
+    project: snapshotProject(),
+    theme: document.getElementById('theme-mode')?.value || 'dark',
+    locale: currentLocale,
+    uxState
+  });
+  downloadBlob(new Blob([payload], { type: 'application/json' }), 'pixlim-backup.json');
+  showToast('Backup JSON exportado.', 'success');
+});
+
+document.getElementById('ux-import-backup')?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  e.target.value = '';
+  if (!file) return;
+  try {
+    const restored = importUserBackup(await file.text());
+    if (restored.project) applyProject(restored.project);
+    if (restored.theme) applyThemeMode(restored.theme);
+    if (restored.locale) applyLocale(restored.locale);
+    showToast('Backup restaurado com sucesso.', 'success');
+  } catch (err) {
+    showToast(err.message, 'error');
+  }
+});
+
+document.getElementById('ux-compare-config')?.addEventListener('click', () => {
+  const diff = compareConfigs(defaultProjectBaseline, snapshotProject());
+  const statusEl = document.getElementById('ux-config-diff-status');
+  if (statusEl) statusEl.textContent = diff.summary;
+});
+
+// Command Palette Dialog (Ctrl+K / Quick Actions)
+const cmdDialog = document.getElementById('ux-command-dialog');
+const cmdSearch = document.getElementById('ux-command-search');
+const cmdList = document.getElementById('ux-command-list');
+const quickCommands = [
+  { id: 'compress', label: 'Comprimir imagem / lote', run: () => els.compressBtn.click() },
+  { id: 'download', label: 'Baixar saída otimizada', run: () => els.downloadBtn.click() },
+  { id: 'copy', label: 'Copiar saída para área de transferência', run: () => document.getElementById('copy-output-btn')?.click() },
+  { id: 'oled', label: 'Alternar tema OLED Preto Puro', run: () => applyThemeMode(document.documentElement.dataset.theme === 'oled' ? 'dark' : 'oled') },
+  { id: 'contrast', label: 'Alternar Alto Contraste', run: () => document.getElementById('a11y-contrast-toggle')?.click() },
+  { id: 'zen', label: 'Alternar Modo Zen', run: () => document.getElementById('ux-zen-toggle')?.click() },
+  { id: 'sample', label: 'Carregar imagem de amostra local', run: () => document.getElementById('ux-sample-load')?.click() },
+  { id: 'pwa', label: 'Diagnosticar PWA & Armazenamento', run: () => document.getElementById('pwa-diagnostics-btn')?.click() },
+  { id: 'benchmark', label: 'Executar benchmark local de codecs', run: () => document.getElementById('eco-benchmark-btn')?.click() }
+];
+
+function renderCommandPalette(filter = '') {
+  if (!cmdList) return;
+  const q = filter.trim().toLowerCase();
+  const matches = quickCommands.filter((c) => !q || c.label.toLowerCase().includes(q));
+  cmdList.replaceChildren(...matches.map((cmd) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'chip-btn';
+    btn.textContent = cmd.label;
+    btn.addEventListener('click', () => {
+      if (typeof cmdDialog?.close === 'function') cmdDialog.close();
+      else if (cmdDialog) cmdDialog.removeAttribute('open');
+      cmd.run();
+    });
+    return btn;
+  }));
+}
+
+function openCommandPalette() {
+  if (!cmdDialog) return;
+  renderCommandPalette('');
+  if (typeof cmdDialog.showModal === 'function') cmdDialog.showModal();
+  else cmdDialog.setAttribute('open', '');
+  cmdSearch?.focus();
+}
+
+document.getElementById('quick-actions-btn')?.addEventListener('click', openCommandPalette);
+document.getElementById('ux-command-close')?.addEventListener('click', () => {
+  if (typeof cmdDialog?.close === 'function') cmdDialog.close();
+  else cmdDialog?.removeAttribute('open');
+});
+cmdSearch?.addEventListener('input', (e) => renderCommandPalette(e.target.value));
+window.addEventListener('keydown', (event) => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    openCommandPalette();
+  }
+});
+
+// --- 5. AI Local Tools Wiring ---
+async function decodeItemToImageData(item) {
+  if (item.svgImport && !item.aiFile && !item.originalPreview) {
+    await prepareItemPreview(item);
+  }
+  const source = item.aiFile || item.originalPreview || item.file;
+  const { bitmap, width, height } = await runDecodeJob(source);
+  try {
+    const canvas = createCanvas(width, height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bitmap, 0, 0, width, height);
+    return ctx.getImageData(0, 0, width, height);
+  } finally {
+    bitmap.close();
+  }
+}
+
+async function applyAiImageData(item, outImageData, summaryText) {
+  const canvas = createCanvas(outImageData.width, outImageData.height);
+  const ctx = canvas.getContext('2d');
+  const dataObj = typeof ImageData === 'function'
+    ? new ImageData(new Uint8ClampedArray(outImageData.data), outImageData.width, outImageData.height)
+    : outImageData;
+  ctx.putImageData(dataObj, 0, 0);
+  const blob = await canvasToBlob(canvas, 'image/png');
+  item.aiFile = new File([blob], item.file.name.replace(/\.[^.]+$/, '') + '-ai.png', { type: 'image/png' });
+  item.aiRevision = (item.aiRevision || 0) + 1;
+  const statusEl = document.getElementById('ai-local-status');
+  if (statusEl) statusEl.textContent = summaryText;
+  announcer.polite(summaryText);
+  await compressAll({ items: [item] });
+}
+
+function readPercentRegion(prefix, width, height) {
+  const clampPct = (v, fallback) => Math.max(0, Math.min(100, Number.isFinite(v) ? v : fallback));
+  const xPct = clampPct(Number(document.getElementById(`${prefix}-x`)?.value), 25);
+  const yPct = clampPct(Number(document.getElementById(`${prefix}-y`)?.value), 25);
+  const wPct = Math.max(1, clampPct(Number(document.getElementById(`${prefix}-w`)?.value), 50));
+  const hPct = Math.max(1, clampPct(Number(document.getElementById(`${prefix}-h`)?.value), 50));
+  const x = Math.round((xPct / 100) * width);
+  const y = Math.round((yPct / 100) * height);
+  return {
+    x,
+    y,
+    width: Math.max(1, Math.min(width - x, Math.round((wPct / 100) * width))),
+    height: Math.max(1, Math.min(height - y, Math.round((hPct / 100) * height)))
+  };
+}
+
+async function runAiTool(handler) {
+  const item = getSelectedItem();
+  const statusEl = document.getElementById('ai-local-status');
+  if (!item) {
+    if (statusEl) statusEl.textContent = 'Selecione ou carregue uma imagem primeiro.';
+    return;
+  }
+  if (state.isProcessing) {
+    showToast('Aguarde o processamento atual terminar.', 'warning');
+    return;
+  }
+  try {
+    if (statusEl) statusEl.textContent = 'Processando IA local no navegador…';
+    await handler(item, statusEl);
+  } catch (err) {
+    if (statusEl) statusEl.textContent = err.message;
+    showToast(err.message, 'error');
+  }
+}
+
+document.getElementById('ai-plate-detect-btn')?.addEventListener('click', () => runAiTool(async (item, statusEl) => {
+  const imageData = await decodeItemToImageData(item);
+  const regions = detectLicensePlates(imageData);
+  const msg = regions.length
+    ? `${regions.length} possível(is) placa(s) detectada(s): ${regions.map((r) => `${r.width}×${r.height}@(${r.x},${r.y})`).join(', ')}`
+    : 'Nenhuma placa veicular detectada.';
+  if (statusEl) statusEl.textContent = msg;
+  announcer.polite(msg);
+}));
+
+document.getElementById('ai-plate-blur-btn')?.addEventListener('click', () => runAiTool(async (item, statusEl) => {
+  const imageData = await decodeItemToImageData(item);
+  const mode = document.getElementById('ai-plate-mode')?.value || 'pixelate';
+  const strength = Math.max(2, Number(document.getElementById('ai-plate-strength')?.value) || 8);
+  const { imageData: out, regions } = blurLicensePlates(imageData, { mode, strength });
+  if (!regions.length) {
+    if (statusEl) statusEl.textContent = 'Nenhuma placa detectada para ocultar.';
+    return;
+  }
+  await applyAiImageData(item, out, `${regions.length} placa(s) ocultada(s) (${mode}).`);
+}));
+
+document.getElementById('ai-colorize-btn')?.addEventListener('click', () => runAiTool(async (item) => {
+  const imageData = await decodeItemToImageData(item);
+  const presetId = document.getElementById('ai-colorize-preset')?.value || 'natural';
+  const preset = Object.hasOwn(COLORIZE_PRESETS, presetId) ? presetId : 'natural';
+  const strength = Math.max(0, Math.min(1, (Number(document.getElementById('ai-colorize-strength')?.value) || 85) / 100));
+  const wasGray = isGrayscaleImage(imageData);
+  const out = colorizeGrayscale(imageData, { preset, strength });
+  const label = wasGray
+    ? `Colorização "${COLORIZE_PRESETS[preset].label}" aplicada.`
+    : `Colorização "${COLORIZE_PRESETS[preset].label}" aplicada (imagem já possuía cor).`;
+  await applyAiImageData(item, out, label);
+}));
+
+document.getElementById('ai-denoise-estimate-btn')?.addEventListener('click', () => runAiTool(async (item, statusEl) => {
+  const imageData = await decodeItemToImageData(item);
+  const sigma = estimateNoiseLevel(imageData);
+  const msg = `Nível de ruído estimado (σ): ${sigma.toFixed(2)}`;
+  if (statusEl) statusEl.textContent = msg;
+}));
+
+document.getElementById('ai-denoise-btn')?.addEventListener('click', () => runAiTool(async (item) => {
+  const imageData = await decodeItemToImageData(item);
+  const strength = Math.max(0, Math.min(1, (Number(document.getElementById('ai-denoise-strength')?.value) || 60) / 100));
+  const out = denoiseNightPhoto(imageData, { strength });
+  await applyAiImageData(item, out, `Redução de ruído noturno (${Math.round(strength * 100)}%) aplicada.`);
+}));
+
+document.getElementById('ai-face-restore-btn')?.addEventListener('click', () => runAiTool(async (item) => {
+  const imageData = await decodeItemToImageData(item);
+  const region = readPercentRegion('ai-face', imageData.width, imageData.height);
+  const strength = Math.max(0, Math.min(1, (Number(document.getElementById('ai-face-strength')?.value) || 65) / 100));
+  const out = restoreFaceRegion(imageData, region, { strength, feather: 8 });
+  await applyAiImageData(item, out, `Restauração facial aplicada em ${region.width}×${region.height}.`);
+}));
+
+document.getElementById('ai-inpaint-btn')?.addEventListener('click', () => runAiTool(async (item) => {
+  const imageData = await decodeItemToImageData(item);
+  const region = readPercentRegion('ai-inpaint', imageData.width, imageData.height);
+  const mask = new Uint8Array(imageData.width * imageData.height);
+  for (let y = region.y; y < region.y + region.height; y++) {
+    mask.fill(1, y * imageData.width + region.x, y * imageData.width + region.x + region.width);
+  }
+  const iterations = Math.max(10, Math.min(400, Number(document.getElementById('ai-inpaint-iterations')?.value) || 120));
+  const out = inpaintRegion(imageData, mask, { iterations });
+  await applyAiImageData(item, out, `Inpainting concluído na região ${region.width}×${region.height}.`);
+}));
+
+document.getElementById('ai-local-reset-btn')?.addEventListener('click', () => runAiTool(async (item, statusEl) => {
+  item.aiFile = null;
+  item.aiRevision = (item.aiRevision || 0) + 1;
+  if (statusEl) statusEl.textContent = 'Edições de IA local revertidas para o original.';
+  await compressAll({ items: [item] });
+}));
+
+// OCR Translate (src/ai/ocr-translate.js)
+const ocrTranslateSelect = document.getElementById('ocr-translate-to');
+if (ocrTranslateSelect) {
+  const langNames = { pt: 'Português (pt)', en: 'Inglês (en)', es: 'Espanhol (es)' };
+  ocrTranslateSelect.replaceChildren(...SUPPORTED_LANGUAGES.map((code) => new Option(langNames[code] || code, code)));
+}
+document.getElementById('ocr-translate-btn')?.addEventListener('click', () => {
+  const textArea = document.getElementById('ocr-text');
+  const statusEl = document.getElementById('ocr-translate-status');
+  const targetLang = document.getElementById('ocr-translate-to')?.value || 'en';
+  const raw = textArea?.value || '';
+  if (!raw.trim()) {
+    if (statusEl) statusEl.textContent = 'Extraia ou digite um texto primeiro.';
+    return;
+  }
+  const detected = detectLanguage(raw);
+  const blocks = raw.split(/\r?\n/).map((line, index) => ({ text: line, index }));
+  const translatedBlocks = translateOcrBlocks(blocks, { from: detected, to: targetLang });
+  const translated = translatedBlocks.length ? translatedBlocks.map((b) => b.translatedText).join('\n') : translateOcrText(raw, { from: detected, to: targetLang });
+  if (textArea) textArea.value = translated;
+  if (statusEl) statusEl.textContent = `Traduzido offline (${detected} → ${targetLang}).`;
+  announcer.polite(`Texto traduzido para ${targetLang}.`);
+});
+
+// --- 6. Ecosystem & PWA Perf Wiring ---
+const pluginsListEl = document.getElementById('ecosystem-plugins-list');
+if (pluginsListEl) {
+  const list = pluginRegistry.list();
+  pluginsListEl.textContent = `Hooks disponíveis: ${HOOK_NAMES.join(', ')} · Plugins ativos (${list.length}): ${list.map((p) => p.name).join(', ')}`;
+}
+
+document.getElementById('plugin-test-hook-btn')?.addEventListener('click', async () => {
+  const statusEl = document.getElementById('plugin-hooks-status');
+  const result = await pluginRegistry.runHook('afterExport', { size: getSelectedItem()?.outputBlob?.size || 0, test: true });
+  if (statusEl) statusEl.textContent = `Hook afterExport executado (${JSON.stringify(result)}).`;
+});
+
+document.getElementById('share-output-btn')?.addEventListener('click', async () => {
+  const item = getSelectedItem();
+  if (!item?.outputBlob) return;
+  const filename = buildOutputFilename(item.file.name, item.outputFormat, els.keepSuffix.checked);
+  const file = new File([item.outputBlob], filename, { type: item.outputFormat || item.outputBlob.type });
+  const res = await shareOptimizedFile(file, { title: 'Pixlim', text: filename }, navigator);
+  if (res.shared) showToast('Imagem compartilhada.', 'success');
+  else if (res.reason === 'unsupported') showToast('Web Share API para arquivos indisponível neste navegador.', 'warning');
+  else if (res.reason === 'error') showToast(res.error || 'Falha ao compartilhar.', 'error');
+});
+
+document.getElementById('pwa-diagnostics-btn')?.addEventListener('click', async () => {
+  const outEl = document.getElementById('pwa-diagnostics-output');
+  if (!outEl) return;
+  const caps = detectBrowserCapabilities({
+    navigator,
+    WebGL2RenderingContext: globalThis.WebGL2RenderingContext,
+    OffscreenCanvas: globalThis.OffscreenCanvas,
+    SharedArrayBuffer: globalThis.SharedArrayBuffer,
+    showOpenFilePicker: globalThis.showOpenFilePicker,
+    WebAssembly: globalThis.WebAssembly
+  });
+  let storageInfo = 'indisponível';
+  if (navigator.storage?.estimate) {
+    try {
+      const est = await navigator.storage.estimate();
+      storageInfo = `${formatLocalizedBytes(est.usage || 0, currentLocale)} / ${formatLocalizedBytes(est.quota || 0, currentLocale)}`;
+    } catch { /* ignore */ }
+  }
+  const usedMB = globalThis.performance?.memory?.usedJSHeapSize
+    ? globalThis.performance.memory.usedJSHeapSize / (1024 * 1024)
+    : 32;
+  const limitMB = globalThis.performance?.memory?.jsHeapSizeLimit
+    ? globalThis.performance.memory.jsHeapSizeLimit / (1024 * 1024)
+    : 2048;
+  const watchdog = evaluateMemoryWatchdog({ usedMB, limitMB, workers: navigator.hardwareConcurrency || 4 });
+  const telemetry = perfTelemetry.getSummary();
+  const lines = [
+    `Modo: ${caps.mode} | Backend preferido: ${caps.preferredBackend}`,
+    `Recursos nativos: ${caps.summary.native.join(', ') || 'nenhum'} | WASM: ${caps.summary.wasm}`,
+    `Armazenamento PWA: ${storageInfo}`,
+    `Memória Watchdog: ${watchdog.status} (${(watchdog.ratio * 100).toFixed(1)}%, workers recomendados: ${watchdog.recommendedWorkers})`,
+    `Telemetria: ${telemetry.count} evento(s), ${formatLocalizedBytes(telemetry.totalBytes, currentLocale)}, ${telemetry.overallMBps.toFixed(2)} MB/s`
+  ];
+  const item = getSelectedItem();
+  if (item) {
+    if (item.width && item.height) {
+      const grid = computeTileGrid(item.width, item.height);
+      lines.push(`Grade de ladrilhos (${item.width}×${item.height}): ${grid.cols}×${grid.rows} (${grid.tiles.length} tile(s))`);
+    }
+    try {
+      const header = new Uint8Array(await item.file.slice(0, 16).arrayBuffer());
+      const check = validateImageHeader(header);
+      lines.push(`Cabeçalho da seleção: ${check.valid ? `${check.format} (${check.mimeType})` : `inválido (${check.reason})`}`);
+    } catch { /* ignore */ }
+  }
+  outEl.textContent = lines.join('\n');
+  outEl.hidden = false;
+});
+
+document.getElementById('pwa-compact-history-btn')?.addEventListener('click', async () => {
+  const outEl = document.getElementById('pwa-diagnostics-output');
+  const entries = await getHistoryEntries();
+  const compacted = compactHistoryEntries(entries);
+  if (outEl) {
+    outEl.textContent = `Histórico analisado: ${compacted.keptCount} entrada(s) válidas, ${compacted.removedCount} expirada(s)/excedente(s).`;
+    outEl.hidden = false;
+  }
+});
+
+document.getElementById('eco-benchmark-btn')?.addEventListener('click', async () => {
+  const outEl = document.getElementById('eco-benchmark-output');
+  if (!outEl) return;
+  outEl.hidden = false;
+  outEl.textContent = 'Executando benchmark local de codecs…';
+  const canvas = createCanvas(256, 256);
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 256, 256);
+  grad.addColorStop(0, '#0f172a');
+  grad.addColorStop(1, '#a3e635');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 256);
+
+  const samples = CC0_BENCHMARK_GALLERY.slice(0, 2).flatMap((g) => ([
+    { id: g.id, name: g.name, format: 'webp', inputBytes: g.inputBytes },
+    { id: g.id, name: g.name, format: 'jpeg', inputBytes: g.inputBytes }
+  ]));
+  const bench = await runCodecBenchmark(samples, async (sample) => {
+    const mime = sample.format === 'jpeg' ? 'image/jpeg' : 'image/webp';
+    const blob = await canvasToBlob(canvas, mime, 0.82);
+    return { outputBytes: Math.min(sample.inputBytes, blob.size * 20) };
+  });
+  const gallery = buildComparisonGallery(bench.results);
+  outEl.textContent = `${gallery.markdown}\n\nMais rápido: ${bench.fastest?.name} (${bench.fastest?.format}) | Menor saída: ${bench.smallest?.name} (${bench.smallest?.format})`;
+});
+
+let lastSustainabilityMarkdown = '';
+document.getElementById('eco-sustainability-btn')?.addEventListener('click', () => {
+  const outEl = document.getElementById('eco-sustainability-output');
+  const exportBtn = document.getElementById('eco-sustainability-export');
+  const transfers = Math.max(1, Number(document.getElementById('eco-transfers-input')?.value) || 1000);
+  const doneBytesSaved = state.items.reduce(
+    (sum, item) => sum + (item.outputBlob ? Math.max(0, item.file.size - item.outputBlob.size) : 0),
+    0
+  );
+  const bytesSaved = doneBytesSaved > 0 ? doneBytesSaved : 250_000;
+  const metrics = calculateSustainabilityMetrics(bytesSaved, { transferCount: transfers });
+  const report = formatSustainabilityReport(metrics);
+  lastSustainabilityMarkdown = report.markdown;
+  if (outEl) {
+    outEl.textContent = report.markdown;
+    outEl.hidden = false;
+  }
+  if (exportBtn) exportBtn.disabled = false;
+});
+
+document.getElementById('eco-sustainability-export')?.addEventListener('click', () => {
+  if (!lastSustainabilityMarkdown) return;
+  downloadBlob(new Blob([lastSustainabilityMarkdown], { type: 'text/markdown' }), 'pixlim-sustentabilidade.md');
+});

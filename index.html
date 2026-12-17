@@ -22,11 +22,32 @@
             <h1 class="brand-title">Pixlim</h1>
           </div>
         </div>
-        <div class="privacy-pill">
+        <div class="field-row" id="ux-header-controls" role="toolbar" aria-label="Tema, idioma e acessibilidade">
+          <select id="theme-mode" class="select" aria-label="Tema visual">
+            <option value="dark" selected>Tema: Escuro</option>
+            <option value="oled">Tema: OLED Preto Puro</option>
+            <option value="light">Tema: Claro</option>
+          </select>
+          <select id="locale-select" class="select" aria-label="Idioma da interface">
+            <option value="pt-BR" selected>pt-BR</option>
+            <option value="en">en</option>
+            <option value="es">es</option>
+            <option value="fr">fr</option>
+            <option value="de">de</option>
+            <option value="ja">ja</option>
+            <option value="ar">ar</option>
+            <option value="he">he</option>
+          </select>
+          <button type="button" id="a11y-contrast-toggle" class="chip-btn" aria-pressed="false">Alto contraste</button>
+          <button type="button" id="ux-zen-toggle" class="chip-btn" aria-pressed="false">Modo Zen</button>
+          <button type="button" id="quick-actions-btn" class="chip-btn" title="Ctrl+K">Comandos</button>
+        </div>
+        <div class="privacy-pill" id="privacy-pill">
           <span class="privacy-dot" aria-hidden="true"></span>
-          <span>100% local • Nada sai do seu navegador</span>
+          <span id="privacy-pill-text">100% local • Nada sai do seu navegador</span>
         </div>
       </header>
+      <div id="aria-announcer" class="sr-only" aria-live="polite" role="status"></div>
 
       <label class="checkbox-row">
         <input type="checkbox" id="journalism-mode" aria-describedby="journalism-help" />
@@ -82,6 +103,54 @@
           <p class="stat-sub">O navegador baixa a imagem se o servidor permitir o acesso.</p>
         </form>
       </details>
+
+      <details id="ux-pro-panel" class="card remote-source">
+        <summary>UX Pro, Amostras, Backup e Acessibilidade</summary>
+        <div class="field-row batch-tools">
+          <label>Amostra integrada
+            <select id="ux-sample-select" class="select" aria-label="Amostra integrada"></select>
+          </label>
+          <button type="button" id="ux-sample-load" class="chip-btn">Carregar amostra</button>
+          <label class="checkbox-row"><input type="checkbox" id="ux-dropgo-toggle" /> Drop &amp; Go</label>
+          <button type="button" id="ux-view-toggle" class="chip-btn" aria-pressed="false">Visualização: Grade</button>
+        </div>
+        <div class="field-row batch-tools">
+          <button type="button" id="ux-export-backup" class="chip-btn">Exportar backup JSON</button>
+          <label class="chip-btn">Importar backup JSON
+            <input type="file" id="ux-import-backup" class="sr-only" accept="application/json,.json" />
+          </label>
+          <button type="button" id="ux-compare-config" class="chip-btn">Comparar ajustes</button>
+          <span id="ux-config-diff-status" class="stat-sub" role="status"></span>
+        </div>
+        <div id="ux-tips-list" class="stat-sub"></div>
+        <hr />
+        <div class="field-row batch-tools">
+          <label>Comando de voz / texto
+            <input type="text" id="a11y-voice-input" class="input" placeholder="comprimir, baixar, girar, zen…" />
+          </label>
+          <button type="button" id="a11y-voice-run" class="chip-btn">Executar comando</button>
+          <button type="button" id="a11y-voice-mic" class="chip-btn">Microfone</button>
+          <label>Paleta acessível
+            <select id="a11y-palette-select" class="select" aria-label="Paleta daltônica">
+              <option value="viridis">Viridis</option>
+              <option value="cividis">Cividis</option>
+            </select>
+          </label>
+        </div>
+        <div id="a11y-palette-preview" class="field-row" aria-label="Cores da paleta acessível"></div>
+        <p id="a11y-status" class="stat-sub" role="status"></p>
+        <div id="a11y-privacy-box" class="stat-sub"></div>
+        <dl id="a11y-glossary-list" class="stat-sub"></dl>
+      </details>
+
+      <dialog id="ux-command-dialog" aria-label="Paleta de comandos rápidos">
+        <div class="field">
+          <h2 class="section-title">Comandos rápidos e atalhos</h2>
+          <input type="search" id="ux-command-search" class="input" placeholder="Buscar comandos..." aria-label="Buscar comandos" />
+          <div id="ux-command-list" class="field"></div>
+          <button type="button" id="ux-command-close" class="chip-btn">Fechar</button>
+        </div>
+      </dialog>
 
       <main id="workspace" class="workspace" hidden>
         <section class="card comparator-wrap">
@@ -230,6 +299,10 @@
               <div class="stat-value stat-value--accent" id="stat-savings">—</div>
               <div class="stat-sub" id="stat-quality-info">—</div>
             </div>
+          </div>
+          <div id="ux-feedback-bar" class="field-row batch-tools">
+            <span id="quality-traffic-light" class="chip-btn" aria-live="polite">Qualidade: —</span>
+            <span id="contextual-hint" class="stat-sub" role="status"></span>
           </div>
           <p id="adaptive-result" role="status" class="stat-sub"></p>
           <details class="batch-options" id="adaptive-report">
@@ -502,6 +575,17 @@
               <div class="field-row batch-tools">
                 <button type="button" class="chip-btn" id="ocr-read" disabled>Extrair texto</button>
                 <button type="button" class="chip-btn" id="ocr-copy" disabled>Copiar texto</button>
+              </div>
+              <div class="field-row batch-tools">
+                <label>Traduzir para
+                  <select class="select" id="ocr-translate-to">
+                    <option value="pt">Português (pt)</option>
+                    <option value="en">Inglês (en)</option>
+                    <option value="es">Espanhol (es)</option>
+                  </select>
+                </label>
+                <button type="button" class="chip-btn" id="ocr-translate-btn">Traduzir texto (offline)</button>
+                <span id="ocr-translate-status" class="stat-sub" role="status"></span>
               </div>
               <p id="ocr-status" role="status"></p>
               <label>Texto reconhecido
@@ -1015,6 +1099,65 @@
             <button type="button" class="chip-btn" id="restore-reset">Redefinir ajustes gerais</button>
           </details>
 
+          <details class="field" id="ai-local-panel">
+            <summary>IA Local Avançada (Ferramentas IA)</summary>
+            <p class="stat-sub">Processamento 100% offline na imagem selecionada antes da exportação.</p>
+            <div class="field-row batch-tools">
+              <label>Placas: modo
+                <select id="ai-plate-mode" class="select">
+                  <option value="pixelate">Pixelizar</option>
+                  <option value="blur">Desfoque</option>
+                </select>
+              </label>
+              <label>Intensidade
+                <input id="ai-plate-strength" class="input" type="number" min="2" max="32" value="8" />
+              </label>
+              <button type="button" class="chip-btn" id="ai-plate-detect-btn">Detectar placas</button>
+              <button type="button" class="chip-btn" id="ai-plate-blur-btn">Ocultar placas</button>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Colorizar P&amp;B
+                <select id="ai-colorize-preset" class="select">
+                  <option value="natural">Natural</option>
+                  <option value="portrait">Retrato</option>
+                  <option value="landscape">Paisagem</option>
+                  <option value="vintage">Vintage</option>
+                </select>
+              </label>
+              <label>Força (%)
+                <input id="ai-colorize-strength" class="input" type="number" min="0" max="100" value="85" />
+              </label>
+              <button type="button" class="chip-btn" id="ai-colorize-btn">Colorizar P&amp;B</button>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Ruído noturno (%)
+                <input id="ai-denoise-strength" class="input" type="number" min="0" max="100" value="60" />
+              </label>
+              <button type="button" class="chip-btn" id="ai-denoise-estimate-btn">Medir ruído</button>
+              <button type="button" class="chip-btn" id="ai-denoise-btn">Reduzir ruído noturno</button>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Rosto X%<input id="ai-face-x" class="input" type="number" min="0" max="100" value="25" /></label>
+              <label>Y%<input id="ai-face-y" class="input" type="number" min="0" max="100" value="15" /></label>
+              <label>L%<input id="ai-face-w" class="input" type="number" min="1" max="100" value="50" /></label>
+              <label>A%<input id="ai-face-h" class="input" type="number" min="1" max="100" value="50" /></label>
+              <label>Força%<input id="ai-face-strength" class="input" type="number" min="0" max="100" value="65" /></label>
+              <button type="button" class="chip-btn" id="ai-face-restore-btn">Restaurar rosto</button>
+            </div>
+            <div class="field-row batch-tools">
+              <label>Inpaint X%<input id="ai-inpaint-x" class="input" type="number" min="0" max="100" value="40" /></label>
+              <label>Y%<input id="ai-inpaint-y" class="input" type="number" min="0" max="100" value="40" /></label>
+              <label>L%<input id="ai-inpaint-w" class="input" type="number" min="1" max="100" value="20" /></label>
+              <label>A%<input id="ai-inpaint-h" class="input" type="number" min="1" max="100" value="20" /></label>
+              <label>Iterações<input id="ai-inpaint-iterations" class="input" type="number" min="10" max="400" value="120" /></label>
+              <button type="button" class="chip-btn" id="ai-inpaint-btn">Remover objeto (Inpaint)</button>
+            </div>
+            <div class="field-row batch-tools">
+              <button type="button" class="chip-btn" id="ai-local-reset-btn">Reverter edições IA</button>
+            </div>
+            <p id="ai-local-status" class="stat-sub" role="status"></p>
+          </details>
+
           <details class="field" id="stamp-editor">
             <summary>Marcas d’água e legendas</summary>
             <p class="stat-sub">Use {nome}, {seq} ou {data} para inserir o nome, a sequência ou a data EXIF. No lote, clique em Comprimir Lote para aplicar a todas.</p>
@@ -1130,6 +1273,8 @@
           <div class="btn-group">
             <button id="compress-btn" type="button" class="btn btn-primary">Comprimir</button>
             <button id="download-btn" type="button" class="btn btn-secondary" disabled>Baixar imagem</button>
+            <button id="copy-output-btn" type="button" class="btn btn-secondary" disabled>Copiar imagem</button>
+            <button id="share-output-btn" type="button" class="btn btn-secondary" disabled>Compartilhar</button>
           </div>
         </aside>
       </main>
@@ -1224,6 +1369,9 @@
           <button id="batch-priority" class="chip-btn" type="button" disabled>Priorizar selecionadas</button>
           <button id="batch-override" class="chip-btn" type="button" disabled>Aplicar ajustes às selecionadas</button>
           <button id="batch-clear-overrides" class="chip-btn" type="button" disabled>Limpar ajustes individuais</button>
+          <button id="batch-duplicate" class="chip-btn" type="button" disabled>Duplicar selecionadas</button>
+          <button id="batch-move-up" class="chip-btn" type="button" disabled>Mover ↑</button>
+          <button id="batch-move-down" class="chip-btn" type="button" disabled>Mover ↓</button>
         </div>
         <details class="batch-options">
           <summary>Gerenciar lote e exportação</summary>
@@ -1420,6 +1568,44 @@
         </div>
         <p role="status" id="semantic-status"></p>
       </details>
+      <details class="card" id="ecosystem-panel">
+        <summary class="section-title">Ecossistema, Plugins, White-label &amp; Diagnóstico PWA</summary>
+        <div class="field-row batch-tools">
+          <button type="button" id="pwa-diagnostics-btn" class="btn btn-secondary">Diagnosticar PWA &amp; Armazenamento</button>
+          <button type="button" id="pwa-compact-history-btn" class="chip-btn">Compactar histórico</button>
+        </div>
+        <pre id="pwa-diagnostics-output" class="input code-field" hidden></pre>
+        <hr />
+        <div class="field-row batch-tools">
+          <button type="button" id="eco-benchmark-btn" class="chip-btn">Benchmark local de codecs</button>
+          <label>Transferências
+            <input type="number" id="eco-transfers-input" class="input" min="1" value="1000" />
+          </label>
+          <button type="button" id="eco-sustainability-btn" class="chip-btn">Calcular impacto CO₂</button>
+          <button type="button" id="eco-sustainability-export" class="chip-btn" disabled>Baixar relatório CO₂</button>
+        </div>
+        <pre id="eco-benchmark-output" class="input code-field" hidden></pre>
+        <pre id="eco-sustainability-output" class="input code-field" hidden></pre>
+        <hr />
+        <div class="field">
+          <div id="ecosystem-plugins-list" class="stat-sub"></div>
+          <div class="field-row batch-tools">
+            <button type="button" id="plugin-test-hook-btn" class="chip-btn">Testar hook de plugin</button>
+            <span id="plugin-hooks-status" class="stat-sub" role="status"></span>
+          </div>
+        </div>
+        <hr />
+        <div class="field">
+          <label for="whitelabel-config-input">Configuração White-label JSON</label>
+          <textarea id="whitelabel-config-input" class="input code-field" rows="3" spellcheck="false" placeholder='{"brandName":"Pixlim Pro","tokens":{"--accent":"#38bdf8"}}'></textarea>
+          <div class="field-row batch-tools">
+            <button type="button" id="whitelabel-apply-btn" class="chip-btn">Aplicar White-label</button>
+            <button type="button" id="whitelabel-reset-btn" class="chip-btn">Restaurar padrão</button>
+            <span id="whitelabel-status" class="stat-sub" role="status"></span>
+          </div>
+        </div>
+      </details>
+
       <!-- History Section -->
       <section id="history-section" class="card" hidden>
         <div class="batch-header">

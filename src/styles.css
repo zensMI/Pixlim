@@ -1085,3 +1085,105 @@ body {
   font-size: .82rem;
   line-height: 1.35;
 }
+
+/* OLED Pure-Black Theme (#456) */
+[data-theme="oled"] {
+  --bg: #000000;
+  --surface: #000000;
+  --surface-elevated: #0a0a0c;
+  --border: #27272a;
+}
+
+/* High Contrast Mode (#453) */
+@media (prefers-contrast: more) {
+  :root {
+    --border: #71717a;
+    --text: #ffffff;
+    --muted: #d4d4d8;
+    --accent: #bef264;
+  }
+  [data-theme="oled"] {
+    --bg: #000000;
+    --surface: #000000;
+    --border: #a1a1aa;
+  }
+  button,
+  select,
+  input,
+  textarea,
+  .card,
+  .panel {
+    border-width: 2px;
+  }
+}
+
+/* Reduced Motion (#454) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* High-Visibility Focus Ring (#462) */
+:focus-visible {
+  outline: 3px solid var(--accent, #a3e635);
+  outline-offset: 2px;
+}
+
+/* Print Audit Report Layout (#468) */
+@media print {
+  :root {
+    --bg: #ffffff;
+    --surface: #ffffff;
+    --surface-elevated: #f4f4f5;
+    --border: #d4d4d8;
+    --text: #09090b;
+    --muted: #52525b;
+  }
+  html,
+  body {
+    background: #ffffff !important;
+    color: #09090b !important;
+  }
+  .app-shell {
+    max-width: 100%;
+    padding: 0;
+    gap: 12px;
+  }
+  .header nav,
+  .dropzone,
+  button,
+  input[type="file"],
+  .toast-container,
+  [role="toolbar"] {
+    display: none !important;
+  }
+  .card,
+  .panel,
+  table {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+}
+
+/* Touch Targets (#473) */
+@media (pointer: coarse) {
+  button,
+  [role="button"],
+  a.btn,
+  select,
+  input[type="checkbox"],
+  input[type="radio"],
+  summary {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]) {
+    min-height: 44px;
+  }
+}
